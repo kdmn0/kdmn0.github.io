@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLenis } from 'lenis/react';
+import { whenHeroReady } from '../lib/heroReady';
 
 // Snow season: 1 December – 15 January (local time).
 function isSnowSeason(date = new Date()) {
@@ -28,6 +29,9 @@ function createFlake(width, top, bottom, randomY = true) {
     layer: Math.min(ALPHA_LAYERS - 1, Math.floor(depth * ALPHA_LAYERS)),
   };
 }
+
+// clientWidth leaves out the page scrollbar, which the fixed canvas doesn't cover.
+const viewportWidth = () => document.documentElement.clientWidth || window.innerWidth;
 
 // The sticky navbar blurs what's behind it (backdrop-filter). Keeping snow out
 // from under it saves the browser re-blurring the navbar on every frame.
@@ -145,16 +149,45 @@ export default function Snowfall() {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
 
     const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
-    if (!ctx) return undefined;
+    const fixedCtx = canvas?.getContext('2d');
+    if (!fixedCtx) return undefined;
+
+    // Piles and snowmen sit on boxes, so they live on a second canvas that is
+    // positioned in page coordinates and scrolls with the page. A fixed canvas
+    // can't follow scrolling done off the main thread (touch scrolling on phones),
+    // so piles drawn on it trail behind their boxes.
+    const pileLayer = document.createElement('div');
+    pileLayer.setAttribute('aria-hidden', 'true');
+    pileLayer.style.cssText =
+      'position:absolute;left:0;top:0;width:100%;height:0;overflow:hidden;pointer-events:none;z-index:40;contain:layout paint';
+    const pileCanvas = document.createElement('canvas');
+    pileCanvas.style.cssText = 'position:absolute;left:0;top:0;will-change:transform';
+    pileLayer.appendChild(pileCanvas);
+    document.body.appendChild(pileLayer);
+    const pileCtx = pileCanvas.getContext('2d');
+    // The draw helpers below paint on `ctx`; render switches it between canvases.
+    let ctx = fixedCtx;
 
     const lowPower = isLowPowerGraphics();
+    let dpr = 1;
     let width = 0;
     let height = 0;
+    let allocHeight = 0; // canvas height in px; only grows, so the mobile URL bar doesn't reallocate it
     let top = 0; // viewport y where the canvas starts (bottom of the sticky navbar)
     let flakes = [];
     let rafId = 0;
     let last = 0;
+    let fadeStart = 0; // the snow fades in when it starts
+
+    // Pile canvas placement, in page coordinates: it spans the viewport plus
+    // `pileBuffer` above and below, and is moved when scrolling nears its edge.
+    let pileBuffer = 0;
+    let pileTop = 0;
+    let pileHeight = 0;
+    let pageHeight = -1;
+    let pilesChanged = true; // snow added or moved since the last pile draw
+    let pilesDrawnAt = 0;
+    let drawnBoxes = []; // [el, left, pageTop, width] per box at the last pile draw
 
     let ledges = []; // elements
     const piles = new WeakMap(); // element -> { bins, radius }
@@ -184,26 +217,47 @@ export default function Snowfall() {
     // viewport coordinates: the transform shifts everything up by `top`.
     const layoutCanvas = () => {
       // Soft dots don't need retina sharpness; fewer pixels = cheaper full-screen repaints.
-      const dpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1 : 1.5);
-      width = window.innerWidth;
+      const nextDpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1 : 1.5);
+      const nextWidth = viewportWidth();
+      const nextTop = Math.min(headerBottom(), window.innerHeight);
       height = window.innerHeight;
-      top = Math.min(headerBottom(), height);
+      // Phones resize the viewport as the URL bar slides in and out while
+      // scrolling. Reallocating (and so clearing) the canvases each time
+      // flickers, so a shorter viewport just leaves the bottom unused.
+      const sameWidth = nextWidth === width && nextDpr === dpr;
+      if (sameWidth && nextTop === top && height <= allocHeight) return;
+      // A new width (rotation, desktop resize) starts over at the current height.
+      allocHeight = sameWidth ? Math.max(height, allocHeight) : height;
+      dpr = nextDpr;
+      width = nextWidth;
+      top = nextTop;
       canvas.style.top = `${top}px`;
-      canvas.style.height = `${height - top}px`;
+      canvas.style.height = `${allocHeight - top}px`;
       canvas.width = Math.round(width * dpr);
-      canvas.height = Math.max(1, Math.round((height - top) * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, -top * dpr);
+      canvas.height = Math.max(1, Math.round((allocHeight - top) * dpr));
+      fixedCtx.setTransform(dpr, 0, 0, dpr, 0, -top * dpr);
+
+      pileBuffer = Math.round(allocHeight * 0.75);
+      pileHeight = allocHeight + pileBuffer * 2;
+      pileCanvas.width = Math.round(width * dpr);
+      pileCanvas.height = Math.round(pileHeight * dpr);
+      pileCanvas.style.width = `${width}px`;
+      pileCanvas.style.height = `${pileHeight}px`;
+      pileTop = Number.NaN; // forces a reposition and redraw
     };
 
     const refreshLedges = () => {
       ledges = findLedges();
       // Navbar height can change (mobile menu, a page without the navbar).
-      if (headerBottom() !== top) layoutCanvas();
+      // The scrollbar can appear or go away without a resize event (page height
+      // changes on navigation), which changes the visible width.
+      if (viewportWidth() !== width) resize();
+      else if (headerBottom() !== top) layoutCanvas();
     };
 
     const resize = () => {
       layoutCanvas();
-      let target = Math.max(40, Math.min(180, Math.round((width * height) / 9500)));
+      let target = Math.max(40, Math.min(180, Math.round((width * allocHeight) / 9500)));
       if (lowPower) target = Math.round(target * 0.5);
       if (flakes.length > target) flakes.length = target;
       while (flakes.length < target) flakes.push(createFlake(width, top, height));
@@ -213,7 +267,8 @@ export default function Snowfall() {
     // Pile height cap shrinks towards the rounded corners.
     const capAt = (i, n, radius) => {
       const edge = Math.min(i, n - 1 - i) * BIN_W;
-      const inset = Math.max(0, edge - radius * 0.4);
+      // Snow thins out over the rounded corner (it follows the curve, see cornerDrop).
+      const inset = Math.max(0, edge - radius * 0.2);
       return Math.min(MAX_PILE, inset * 0.45);
     };
 
@@ -228,6 +283,7 @@ export default function Snowfall() {
         const add = amount * Math.exp(-(k * k) / s2);
         bins[i] = Math.min(capAt(i, n, radius), bins[i] + add);
       }
+      pilesChanged = true;
     };
 
     // Take snow out of a pile around x; returns the area removed (px²).
@@ -247,13 +303,29 @@ export default function Snowfall() {
 
     const pileHeightAt = (entry, x) => entry.pile.bins[Math.floor((x - entry.rect.left) / BIN_W)] ?? 0;
 
+    // How far the box's rounded top edge dips below rect.top at x: 0 along the
+    // flat middle, up to the corner radius at the very ends.
+    const cornerDrop = (rect, radius, x) => {
+      const r = Math.min(radius, rect.height / 2, rect.width / 2);
+      if (r <= 0) return 0;
+      const d = Math.max(rect.left + r - x, x - (rect.right - r), 0);
+      if (d <= 0) return 0;
+      const k = Math.min(d, r);
+      return r - Math.sqrt(r * r - k * k);
+    };
+
+    // y of the top of the snow (or of the box itself where there's none) at x.
+    const surfaceAt = (entry, x) =>
+      entry.rect.top + cornerDrop(entry.rect, entry.pile.radius, x) - pileHeightAt(entry, x);
+
     // The pile the cursor is on (just above a box's top edge), if any.
     const pileAt = (x, y, visible) => {
       for (const entry of visible) {
         const { rect } = entry;
         if (x < rect.left + 2 || x > rect.right - 2) continue;
         const h = pileHeightAt(entry, x);
-        if (y >= rect.top - h - 10 && y <= rect.top + 6) return { entry, h };
+        const surface = surfaceAt(entry, x);
+        if (y >= surface - 10 && y <= surface + h + 6) return { entry, h };
       }
       return null;
     };
@@ -263,6 +335,7 @@ export default function Snowfall() {
       for (let i = 1; i < bins.length; i++) {
         const diff = bins[i] - bins[i - 1];
         if (Math.abs(diff) > 0.8) {
+          pilesChanged = true;
           const move = diff * 0.25;
           bins[i] -= move;
           bins[i - 1] += move;
@@ -305,7 +378,9 @@ export default function Snowfall() {
       let prev = null;
       for (const p of stack.parts) {
         // The base sinks a little into the snow; each ball nestles into the one below.
-        const y = prev ? prev.y - (prev.r + p.r) * 0.78 : rect.top - p.r * 0.85;
+        const y = prev
+          ? prev.y - (prev.r + p.r) * 0.78
+          : rect.top + cornerDrop(rect, piles.get(stack.el)?.radius ?? 0, x) - p.r * 0.85;
         prev = { x, y, r: p.r };
         geo.push(prev);
       }
@@ -563,7 +638,7 @@ export default function Snowfall() {
           for (const entry of visible) {
             const { rect, pile } = entry;
             if (b.x < rect.left || b.x > rect.right) continue;
-            const surface = rect.top - pileHeightAt(entry, b.x);
+            const surface = surfaceAt(entry, b.x);
             if (prevY <= surface && b.y >= surface - 1) {
               deposit(pile, b.x - rect.left, b.r * 0.5, 2);
               landed = true;
@@ -579,12 +654,15 @@ export default function Snowfall() {
     // --- Drawing ------------------------------------------------------------
 
     // Boxes currently on screen, with fresh positions.
+    // Boxes on screen or close to it (the pile canvas reaches past the viewport).
+    let visibleScrollY = 0; // window.scrollY when these rects were read
     const collectVisible = () => {
       const visible = [];
+      visibleScrollY = window.scrollY;
       for (const el of ledges) {
         if (!el.isConnected) continue;
         const rect = el.getBoundingClientRect();
-        if (rect.bottom < 0 || rect.top > height || rect.width < 60) continue;
+        if (rect.bottom < -height || rect.top > height * 2 || rect.width < 60) continue;
         visible.push({ el, rect, pile: pileFor(el, rect.width) });
       }
       return visible;
@@ -602,13 +680,15 @@ export default function Snowfall() {
       }
       if (!any) return;
 
-      const base = rect.top + 0.5;
-      ctx.moveTo(rect.left, base);
-      for (let i = 0; i < bins.length; i++) {
-        const x = Math.min(rect.left + i * BIN_W + BIN_W / 2, rect.right);
-        ctx.lineTo(x, base - bins[i]);
-      }
-      ctx.lineTo(rect.right, base);
+      // Top of the snow, left to right, then back along the box's rounded top
+      // edge, so snow hugs the corners instead of hanging past them.
+      const n = bins.length;
+      const xs = (i) => Math.min(rect.left + i * BIN_W + BIN_W / 2, rect.right);
+      const edge = (x) => rect.top + 0.5 + cornerDrop(rect, pile.radius, x);
+      ctx.moveTo(rect.left, edge(rect.left));
+      for (let i = 0; i < n; i++) ctx.lineTo(xs(i), edge(xs(i)) - bins[i]);
+      ctx.lineTo(rect.right, edge(rect.right));
+      for (let i = n - 1; i >= 0; i--) ctx.lineTo(xs(i), edge(xs(i)));
       ctx.closePath();
     };
 
@@ -786,13 +866,20 @@ export default function Snowfall() {
       ctx.fillStyle = '#ffffff';
     };
 
-    const render = (visible) => {
-      ctx.clearRect(0, top, width, height - top);
+    // Flakes, the ball in hand or in flight, splats and flying props: these
+    // move in screen space, on the fixed canvas.
+    const render = (visible, now = performance.now()) => {
+      // Clear in device pixels: width * dpr is rarely whole (e.g. 1018px at 125%),
+      // and a cleared-by-half last column collects streaks of passing flakes.
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, -top * dpr);
       ctx.fillStyle = '#ffffff';
+      const fade = Math.min(1, (now - fadeStart) / 1500);
 
       // One path + fill per opacity layer instead of one per flake.
       for (let layer = 0; layer < ALPHA_LAYERS; layer++) {
-        ctx.globalAlpha = layerAlpha(layer);
+        ctx.globalAlpha = layerAlpha(layer) * fade;
         ctx.beginPath();
         for (const f of flakes) {
           if (f.layer !== layer) continue;
@@ -801,11 +888,6 @@ export default function Snowfall() {
         }
         ctx.fill();
       }
-
-      ctx.globalAlpha = 0.92;
-      ctx.beginPath();
-      for (const { rect, pile } of visible) tracePile(rect, pile);
-      ctx.fill();
 
       if (bits.length) {
         ctx.globalAlpha = 0.85;
@@ -819,6 +901,74 @@ export default function Snowfall() {
         ctx.fill();
       }
 
+      if (props.length) drawProps();
+      drawBall();
+      ctx.globalAlpha = 1;
+    };
+
+    const root = document.getElementById('root');
+
+    // Piles, snowmen and hints on the page-positioned canvas. Redrawn only when
+    // something changed: not on every scroll frame, since the canvas scrolls
+    // along with the boxes by itself.
+    const renderPiles = (visible, now) => {
+      const sy = visibleScrollY;
+
+      // As tall as the page and no taller, so it never adds scroll room.
+      const page = root ? Math.ceil(root.getBoundingClientRect().bottom + sy) : 0;
+      if (page !== pageHeight) {
+        pageHeight = page;
+        pileLayer.style.height = `${page}px`;
+      }
+
+      let redraw = false;
+      const roomAbove = sy - pileTop;
+      const roomBelow = pileTop + pileHeight - (sy + height);
+      if (!(roomAbove > pileBuffer * 0.3 && roomBelow > pileBuffer * 0.3)) {
+        pileTop = Math.round(sy - pileBuffer);
+        pileCanvas.style.transform = `translate3d(0, ${pileTop}px, 0)`;
+        redraw = true;
+      }
+      // Something animating on the piles (a ball, a snowman popping in, a hint).
+      if (ball || hint || stacks.some((st) => st.parts.some((p) => p.pop > 0))) redraw = true;
+      // New snow shows up a few times a second; it builds up slowly anyway.
+      if (pilesChanged && now - pilesDrawnAt > 80) redraw = true;
+      // A box moved on the page (layout change, hover lift, shake) or came and went.
+      if (!redraw) {
+        if (visible.length !== drawnBoxes.length) redraw = true;
+        else {
+          for (let i = 0; i < visible.length; i++) {
+            const d = drawnBoxes[i];
+            const { el, rect } = visible[i];
+            if (
+              d[0] !== el ||
+              Math.abs(d[1] - rect.left) > 0.25 ||
+              Math.abs(d[2] - (rect.top + sy)) > 0.25 ||
+              Math.abs(d[3] - rect.width) > 0.25
+            ) {
+              redraw = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!redraw) return;
+
+      pilesChanged = false;
+      pilesDrawnAt = now;
+      drawnBoxes = visible.map(({ el, rect }) => [el, rect.left, rect.top + sy, rect.width]);
+
+      ctx = pileCtx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, pileCanvas.width, pileCanvas.height);
+      // Viewport y (as read with the rects) to canvas y.
+      ctx.setTransform(dpr, 0, 0, dpr, 0, (sy - pileTop) * dpr);
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.92;
+      ctx.beginPath();
+      for (const { rect, pile } of visible) tracePile(rect, pile);
+      ctx.fill();
+
       if (stacks.length || hint) {
         const byEl = new Map(visible.map((v) => [v.el, v]));
         for (const stack of stacks) {
@@ -827,9 +977,8 @@ export default function Snowfall() {
         }
         drawHint(byEl);
       }
-      if (props.length) drawProps();
-      drawBall();
       ctx.globalAlpha = 1;
+      ctx = fixedCtx;
     };
 
     const frame = (now) => {
@@ -856,7 +1005,7 @@ export default function Snowfall() {
           for (const entry of visible) {
             const { rect, pile } = entry;
             if (f.x < rect.left || f.x > rect.right) continue;
-            const surface = rect.top - pileHeightAt(entry, f.x);
+            const surface = surfaceAt(entry, f.x);
             if (prevY <= surface && f.y >= surface - 1) {
               deposit(pile, f.x - rect.left, f.r * 1.1);
               landed = true;
@@ -889,8 +1038,9 @@ export default function Snowfall() {
         setCursor(hit && hit.h > GRAB_PILE ? 'grab' : '');
       }
 
+      renderPiles(visible, now);
       // During a Lenis smooth scroll its scroll event repaints this frame anyway.
-      if (lenisRef.current?.isScrolling !== 'smooth') render(visible);
+      if (lenisRef.current?.isScrolling !== 'smooth') render(visible, now);
       rafId = requestAnimationFrame(frame);
     };
 
@@ -973,13 +1123,36 @@ export default function Snowfall() {
       cancelAnimationFrame(rafId);
       rafId = 0;
     };
-    const onVisibility = () => (document.hidden ? stop() : start());
+    const onVisibility = () => {
+      if (document.hidden) stop();
+      else if (begun) start();
+    };
 
-    resize();
-    start();
+    // Start once the page has settled: the 3D lanyard's setup blocks the main
+    // thread for a moment, and falling snow would visibly freeze through it.
+    let begun = false;
+    let cancelHeroWait = () => {};
+    const begin = () => {
+      if (begun) return;
+      begun = true;
+      window.clearTimeout(beginTimer);
+      cancelHeroWait();
+      fadeStart = performance.now();
+      resize();
+      start();
+    };
+    const beginTimer = window.setTimeout(begin, 5000); // never wait forever
+    const hasIdle = typeof window.requestIdleCallback === 'function';
+    const idle = (fn, opts) => (hasIdle ? window.requestIdleCallback(fn, opts) : window.setTimeout(fn, 200));
+    const cancelIdle = (id) => (hasIdle ? window.cancelIdleCallback(id) : window.clearTimeout(id));
+    // By the time the browser is idle, the home page has said whether it is loading the 3D card.
+    const idleHandle = idle(() => {
+      cancelHeroWait = whenHeroReady(begin);
+    }, { timeout: 1500 });
     // Pages are lazy-loaded and change on navigation: look for boxes again now and then.
-    const ledgeTimer = window.setInterval(refreshLedges, 1500);
-    window.addEventListener('resize', resize);
+    const ledgeTimer = window.setInterval(() => begun && refreshLedges(), 1500);
+    const onResize = () => begun && resize();
+    window.addEventListener('resize', onResize);
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointerup', onPointerUp);
@@ -992,7 +1165,11 @@ export default function Snowfall() {
       stop();
       setCursor('');
       window.clearInterval(ledgeTimer);
-      window.removeEventListener('resize', resize);
+      window.clearTimeout(beginTimer);
+      cancelIdle(idleHandle);
+      cancelHeroWait();
+      pileLayer.remove();
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);

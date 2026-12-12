@@ -37,6 +37,13 @@ html {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+/* The page's own scrollbar gets an opaque (page colour) track: Chrome doesn't
+   always repaint a transparent root track, so animations next to it (the snow
+   canvas) leave stale streaks in the gutter. */
+html::-webkit-scrollbar-track,
+html::-webkit-scrollbar-corner {
+  background: #09090b;
+}
 ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.15);
   border-radius: 9999px;

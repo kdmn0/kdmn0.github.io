@@ -9,6 +9,7 @@ import LanyardStaticFallback from '../components/LanyardStaticFallback';
 import SEO from '../components/SEO';
 import { getProjects } from '../data/projectsData';
 import { SOCIAL_URLS } from '../data/socials';
+import { markHeroLoading, markHeroReady, releaseHero } from '../lib/heroReady';
 
 const Lanyard = lazy(() => import('../components/Lanyard'));
 
@@ -50,6 +51,10 @@ class CanvasErrorBoundary extends Component {
     return { hasError: true };
   }
 
+  componentDidCatch() {
+    markHeroReady();
+  }
+
   render() {
     if (this.state.hasError) {
       return this.props.fallback ?? null;
@@ -73,8 +78,12 @@ export default function Home() {
     const evaluateMode = () => {
       if (shouldUseLightweightHero()) {
         setHeroMode('static');
+        markHeroReady();
         return;
       }
+
+      // Snowfall waits until the 3D card has finished its (blocking) setup.
+      markHeroLoading();
 
       // Warm the badge photo cache so the 3D card can paint it on its first frames
       const photo = new Image();
@@ -101,6 +110,7 @@ export default function Home() {
     const handleViewportChange = () => {
       if (shouldUseLightweightHero()) {
         setHeroMode('static');
+        markHeroReady();
       } else {
         setHeroMode('3d-idle');
       }
@@ -115,6 +125,7 @@ export default function Home() {
         window.clearTimeout(timeoutHandle);
       }
       mq?.removeEventListener?.('change', handleViewportChange);
+      releaseHero();
     };
   }, []);
 
