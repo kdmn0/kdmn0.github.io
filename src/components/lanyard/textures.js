@@ -300,6 +300,407 @@ export const paintDefaultBack = (canvas, theme = 'dark') => {
   ctx.fillText('DRAG TO SWING  •  CLICK TO FLIP', cx, 1262);
 };
 
+// --- Sticker-collage back (portrait badge) --------------------------------
+// Each sticker is drawn three times: a soft offset shadow, a thick white
+// die-cut outline, then the artwork itself.
+
+const INK = '#111114';
+const SANS = 'Inter, system-ui, sans-serif';
+const MONO = 'ui-monospace, "JetBrains Mono", Menlo, monospace';
+
+const sticker = (ctx, x, y, rotation, trace, art) => {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+
+  ctx.save();
+  ctx.translate(5, 9);
+  ctx.fillStyle = 'rgba(17, 17, 20, 0.16)';
+  ctx.strokeStyle = 'rgba(17, 17, 20, 0.16)';
+  ctx.lineWidth = 26;
+  ctx.lineJoin = 'round';
+  trace();
+  ctx.stroke();
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 26;
+  ctx.lineJoin = 'round';
+  trace();
+  ctx.stroke();
+  ctx.fill();
+
+  art();
+  ctx.restore();
+};
+
+const text = (ctx, value, x, y, font, color, align = 'center') => {
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(value, x, y);
+};
+
+const roundRectPath = (ctx, x, y, w, h, r) => {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+};
+
+export const paintStickerBack = (canvas, theme = 'light') => {
+  const t = BACK_THEMES[theme] || BACK_THEMES.light;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  const sy = h / 1440; // artwork is laid out on a 1024 × 1440 face
+  const sx = w / 1024;
+
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, t.bg[0]);
+  bg.addColorStop(0.5, t.bg[1]);
+  bg.addColorStop(1, t.bg[2]);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.save();
+  ctx.scale(sx, sy);
+
+  ctx.strokeStyle = t.frame;
+  ctx.lineWidth = 2.5;
+  roundRectPath(ctx, 46, 46, 1024 - 92, 1440 - 92, 36);
+  ctx.stroke();
+
+  // kidiman.com — a strip of tape in the top-left corner.
+  sticker(
+    ctx, 200, 175, -0.32,
+    () => roundRectPath(ctx, -170, -40, 340, 80, 6),
+    () => {
+      ctx.fillStyle = '#fde68a';
+      roundRectPath(ctx, -170, -40, 340, 80, 6);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.12)';
+      for (let i = -160; i < 170; i += 22) ctx.fillRect(i, -40, 2, 80);
+      text(ctx, 'kidiman.com', 0, 2, `700 38px ${MONO}`, '#78350f');
+    }
+  );
+
+  // World's Number [0] Programmer — the centrepiece.
+  sticker(
+    ctx, 520, 330, -0.05,
+    () => roundRectPath(ctx, -290, -130, 580, 260, 30),
+    () => {
+      ctx.fillStyle = INK;
+      roundRectPath(ctx, -290, -130, 580, 260, 30);
+      ctx.fill();
+      text(ctx, "WORLD'S NUMBER", 0, -82, `800 34px ${SANS}`, '#a1a1aa');
+      text(ctx, '[0]', 0, 0, `900 120px ${MONO}`, '#4ade80');
+      text(ctx, 'PROGRAMMER', 0, 84, `900 46px ${SANS}`, '#fafafa');
+    }
+  );
+
+  // Lightning bolt — slapped over the [0] sticker's left corner.
+  const bolt = () => {
+    ctx.beginPath();
+    ctx.moveTo(-18, -78);
+    ctx.lineTo(40, -78);
+    ctx.lineTo(12, -14);
+    ctx.lineTo(48, -14);
+    ctx.lineTo(-30, 82);
+    ctx.lineTo(-4, 12);
+    ctx.lineTo(-42, 12);
+    ctx.closePath();
+  };
+  sticker(ctx, 175, 445, 0.22, bolt, () => {
+    bolt();
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.strokeStyle = '#a16207';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  });
+
+  // git push --force — a caution label over the [0] sticker's top-right corner.
+  sticker(
+    ctx, 835, 148, 0.12,
+    () => roundRectPath(ctx, -150, -52, 300, 104, 12),
+    () => {
+      ctx.fillStyle = '#fbbf24';
+      roundRectPath(ctx, -150, -52, 300, 104, 12);
+      ctx.fill();
+      ctx.save();
+      roundRectPath(ctx, -150, -52, 300, 104, 12);
+      ctx.clip();
+      ctx.fillStyle = INK;
+      for (let i = -150; i < 150; i += 34) {
+        ctx.beginPath();
+        ctx.moveTo(i, -52);
+        ctx.lineTo(i + 16, -52);
+        ctx.lineTo(i - 4, -36);
+        ctx.lineTo(i - 20, -36);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+      text(ctx, 'git push --force', 0, 4, `800 31px ${MONO}`, INK);
+      text(ctx, 'handle with care', 0, 34, `600 17px ${MONO}`, '#78350f');
+    }
+  );
+
+  // Python — a hexagon tucked under the chip.
+  const hexagon = () => {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 6 + (i * Math.PI) / 3;
+      ctx.lineTo(Math.cos(a) * 78, Math.sin(a) * 78);
+    }
+    ctx.closePath();
+  };
+  sticker(ctx, 880, 470, -0.18, hexagon, () => {
+    hexagon();
+    ctx.fillStyle = '#306998';
+    ctx.fill();
+    text(ctx, '>>>', 0, -18, `800 34px ${MONO}`, '#ffd43b');
+    text(ctx, 'python', 0, 24, `700 24px ${MONO}`, '#e0f2fe');
+  });
+
+  // TypeScript — a square badge peeking out from under the trophy ribbon.
+  sticker(
+    ctx, 82, 688, -0.14,
+    () => roundRectPath(ctx, -62, -62, 124, 124, 14),
+    () => {
+      ctx.fillStyle = '#3178c6';
+      roundRectPath(ctx, -62, -62, 124, 124, 14);
+      ctx.fill();
+      text(ctx, 'TS', -4, -12, `900 56px ${SANS}`, '#ffffff');
+    }
+  );
+
+  // ODTÜ Özel Ödülü — a trophy.
+  const trophy = () => {
+    ctx.beginPath();
+    ctx.moveTo(-95, -150);
+    ctx.lineTo(95, -150);
+    ctx.quadraticCurveTo(95, -20, 26, 10);
+    ctx.lineTo(26, 60);
+    ctx.lineTo(70, 60);
+    ctx.lineTo(70, 95);
+    ctx.lineTo(-70, 95);
+    ctx.lineTo(-70, 60);
+    ctx.lineTo(-26, 60);
+    ctx.lineTo(-26, 10);
+    ctx.quadraticCurveTo(-95, -20, -95, -150);
+    ctx.closePath();
+  };
+  sticker(
+    ctx, 265, 640, 0.07,
+    () => {
+      trophy();
+      ctx.moveTo(-160, 95);
+      ctx.roundRect(-180, 95, 360, 96, 14);
+    },
+    () => {
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 16;
+      ctx.beginPath();
+      ctx.arc(-95, -95, 44, Math.PI * 0.5, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(95, -95, 44, -Math.PI * 0.5, Math.PI * 0.5);
+      ctx.stroke();
+      trophy();
+      const gold = ctx.createLinearGradient(-95, 0, 95, 0);
+      gold.addColorStop(0, '#f59e0b');
+      gold.addColorStop(0.45, '#fcd34d');
+      gold.addColorStop(1, '#d97706');
+      ctx.fillStyle = gold;
+      ctx.fill();
+      text(ctx, '★', 0, -85, `900 64px ${SANS}`, '#92400e');
+      ctx.fillStyle = '#b91c1c';
+      roundRectPath(ctx, -180, 95, 360, 96, 14);
+      ctx.fill();
+      text(ctx, 'ODTÜ ÖZEL ÖDÜLÜ', 0, 128, `900 30px ${SANS}`, '#fef2f2');
+      text(ctx, 'EdTech Hackathon', 0, 166, `600 24px ${MONO}`, '#fecaca');
+    }
+  );
+
+  // Embedded — a chip with pins.
+  sticker(
+    ctx, 760, 650, -0.1,
+    () => roundRectPath(ctx, -175, -120, 350, 240, 16),
+    () => {
+      ctx.fillStyle = '#9ca3af';
+      for (let i = 0; i < 7; i++) {
+        ctx.fillRect(-138 + i * 44, -120, 16, 24);
+        ctx.fillRect(-138 + i * 44, 96, 16, 24);
+      }
+      ctx.fillStyle = '#1e293b';
+      roundRectPath(ctx, -175, -96, 350, 192, 14);
+      ctx.fill();
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.arc(-140, -62, 12, 0, Math.PI * 2);
+      ctx.fill();
+      text(ctx, 'embedded', 0, -10, `800 56px ${MONO}`, '#e2e8f0');
+      text(ctx, 'C · RTOS · bare-metal', 0, 50, `600 23px ${MONO}`, '#94a3b8');
+    }
+  );
+
+  // coffee++ — over the trophy ribbon's right corner.
+  sticker(
+    ctx, 500, 835, 0.1,
+    () => {
+      ctx.beginPath();
+      ctx.arc(0, 0, 74, 0, Math.PI * 2);
+    },
+    () => {
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.arc(0, 0, 74, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef3c7';
+      roundRectPath(ctx, -26, -20, 46, 44, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(22, 2, 11, -Math.PI / 2, Math.PI / 2);
+      ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      for (const dx of [-14, 0, 14]) {
+        ctx.beginPath();
+        ctx.moveTo(dx - 3, -30);
+        ctx.quadraticCurveTo(dx + 6, -38, dx - 2, -48);
+        ctx.stroke();
+      }
+      text(ctx, 'coffee++', 0, 46, `800 19px ${MONO}`, '#fde68a');
+    }
+  );
+
+  // three.js — a wireframe cube.
+  sticker(
+    ctx, 250, 990, -0.1,
+    () => roundRectPath(ctx, -150, -110, 300, 220, 26),
+    () => {
+      ctx.fillStyle = INK;
+      roundRectPath(ctx, -150, -110, 300, 220, 26);
+      ctx.fill();
+      const s = 48;
+      const o = 26;
+      ctx.strokeStyle = '#fafafa';
+      ctx.lineWidth = 5;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.rect(-s - o / 2, -s - 10 + o / 2, s * 2, s * 2);
+      ctx.rect(-s + o / 2, -s - 10 - o / 2, s * 2, s * 2);
+      for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        ctx.moveTo(dx * s - o / 2, dy * s - 10 + o / 2);
+        ctx.lineTo(dx * s + o / 2, dy * s - 10 - o / 2);
+      }
+      ctx.stroke();
+      text(ctx, 'three.js', 0, 80, `800 36px ${MONO}`, '#fafafa');
+    }
+  );
+
+  // React — an atom.
+  sticker(
+    ctx, 770, 990, 0.15,
+    () => {
+      ctx.beginPath();
+      ctx.arc(0, 0, 130, 0, Math.PI * 2);
+    },
+    () => {
+      ctx.fillStyle = '#20232a';
+      ctx.beginPath();
+      ctx.arc(0, 0, 130, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#61dafb';
+      ctx.lineWidth = 7;
+      for (let k = 0; k < 3; k++) {
+        ctx.save();
+        ctx.rotate((k * Math.PI) / 3);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 86, 32, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#61dafb';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  );
+
+  // "Bug değil, feature."
+  sticker(
+    ctx, 512, 1180, -0.04,
+    () => roundRectPath(ctx, -320, -64, 640, 128, 64),
+    () => {
+      ctx.fillStyle = INK;
+      roundRectPath(ctx, -320, -64, 640, 128, 64);
+      ctx.fill();
+      text(ctx, '“Bug değil, feature.”', 0, 2, `900 48px ${SANS}`, '#fafafa');
+    }
+  );
+
+  // A sparkle over the end of the quote and the React sticker.
+  const sparkle = () => {
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 === 0 ? 46 : 13;
+      const a = (i * Math.PI) / 4 - Math.PI / 2;
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+  };
+  sticker(ctx, 855, 1135, 0.2, sparkle, () => {
+    sparkle();
+    ctx.fillStyle = '#f472b6';
+    ctx.fill();
+  });
+
+  // OSTİM Teknik — a pennant.
+  const pennant = () => {
+    ctx.beginPath();
+    ctx.moveTo(-150, -58);
+    ctx.lineTo(200, -58);
+    ctx.lineTo(160, 0);
+    ctx.lineTo(200, 58);
+    ctx.lineTo(-150, 58);
+    ctx.closePath();
+  };
+  sticker(ctx, 265, 1322, 0.05, pennant, () => {
+    pennant();
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-150, -58, 18, 116);
+    text(ctx, 'OSTİM TEKNİK', -112, -12, `900 32px ${SANS}`, '#eff6ff', 'left');
+    text(ctx, 'Software Eng.', -112, 28, `600 22px ${MONO}`, '#bfdbfe', 'left');
+  });
+
+  // JustKıdı — a speech bubble.
+  const bubble = () => {
+    ctx.beginPath();
+    ctx.roundRect(-150, -60, 300, 104, 26);
+    ctx.moveTo(-60, 40);
+    ctx.lineTo(-90, 88);
+    ctx.lineTo(-20, 40);
+    ctx.closePath();
+  };
+  sticker(ctx, 770, 1308, -0.08, bubble, () => {
+    bubble();
+    ctx.fillStyle = '#7c3aed';
+    ctx.fill();
+    text(ctx, '@JustKıdı', 0, -8, `800 40px ${SANS}`, '#f5f3ff');
+  });
+
+  ctx.restore();
+};
+
 export const loadImage = (cache, url) => {
   if (!url) return Promise.resolve(null);
   const cached = cache.get(url);

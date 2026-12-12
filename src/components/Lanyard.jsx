@@ -37,6 +37,7 @@ import {
   paintDefaultFront,
   paintFace,
   paintPortraitFront,
+  paintStickerBack,
   paintStrap,
 } from './lanyard/textures';
 import {
@@ -55,6 +56,7 @@ import {
   scratch,
   stepSimulation,
 } from './lanyard/physics';
+import { markHeroLoading, markHeroReady, releaseHero } from '../lib/heroReady';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -120,11 +122,13 @@ const Lanyard = ({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
+    markHeroLoading();
 
     let renderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     } catch {
+      markHeroReady();
       return undefined;
     }
     renderer.setClearColor(0x000000, 0);
@@ -239,6 +243,10 @@ const Lanyard = ({
     let press = null;
     let imageToken = 0;
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    // Hidden and not animating until photos are painted and shaders compiled
+    // (see reveal below), so that heavy first-time work never lands mid-animation.
+    let revealed = false;
+    let readySent = false;
 
     const paintFaces = () => {
       const s = settingsRef.current;
@@ -257,7 +265,7 @@ const Lanyard = ({
       // so the card never flashes the dark default design first.
       if (s.portraitImage) {
         paintPortraitFront(frontCanvas, images.portrait);
-        paintFace(backCanvas, images.back, color, s.imageFit, (c) => paintDefaultBack(c, 'light'));
+        paintFace(backCanvas, images.back, color, s.imageFit, (c) => paintStickerBack(c, 'light'));
       } else {
         paintFace(frontCanvas, images.front, color, s.imageFit, paintDefaultFront);
         paintFace(backCanvas, images.back || images.front, color, s.imageFit, paintDefaultBack);
@@ -387,6 +395,7 @@ const Lanyard = ({
     };
 
     const render = () => {
+      if (!revealed) return;
       cardGroup.position.copy(sim.body.position);
       cardGroup.quaternion.copy(sim.body.quaternion);
       updateBand({ sim, bandGeometry, camera, clampGroup, strapScale, tileRatio });
@@ -407,12 +416,16 @@ const Lanyard = ({
         placeHanging(sim, layout, false);
       }
       render();
+      if (!readySent) {
+        readySent = true;
+        markHeroReady();
+      }
       const resting = sim.calm > 1.2 && !sim.grab && current.breeze === 0;
       if (visible && !document.hidden && !resting) raf = requestAnimationFrame(tick);
     };
 
     function start() {
-      if (raf || !visible || document.hidden || !alive) return;
+      if (raf || !revealed || !visible || document.hidden || !alive) return;
       sim.calm = 0;
       last = performance.now();
       raf = requestAnimationFrame(tick);
@@ -544,8 +557,53 @@ const Lanyard = ({
     applyRef.current = apply;
     resize();
 
+    // Reveal once the photos are painted. Compiling the shaders and uploading the
+    // textures (the slow first-time work) happens here, while the card is still
+    // hidden and nothing is animating yet, instead of in the first animation frames.
+    let preparing = false;
+    const reveal = () => {
+      if (revealed || preparing || !alive) return;
+      preparing = true;
+      renderer.compile(scene, camera);
+      renderer.initTexture(frontTexture);
+      renderer.initTexture(backTexture);
+      renderer.initTexture(strapTexture);
+      // Browsers with KHR_parallel_shader_compile build the programs in the
+      // background; the first draw would wait for them, so wait here instead.
+      const waitStart = performance.now();
+      const show = () => {
+        if (!alive) return;
+        const programs = renderer.info.programs || [];
+        const ready = programs.every((program) => !program.isReady || program.isReady());
+        if (!ready && performance.now() - waitStart < 1500) {
+          requestAnimationFrame(show);
+          return;
+        }
+        revealed = true;
+        canvas.style.opacity = '1';
+        start();
+      };
+      requestAnimationFrame(show);
+    };
+    canvas.style.opacity = '0';
+    canvas.style.transition = 'opacity 400ms ease-out';
+    const s0 = settingsRef.current;
+    const revealTimer = window.setTimeout(reveal, 4000);
+    Promise.all([
+      loadImage(imageCache, s0.frontImage),
+      loadImage(imageCache, s0.backImage),
+      loadImage(imageCache, s0.strapImage),
+      loadImage(imageCache, s0.portraitImage),
+    ]).then(() => {
+      window.clearTimeout(revealTimer);
+      // Let the image handler registered by apply() paint the faces first.
+      window.setTimeout(reveal, 0);
+    });
+
     return () => {
       alive = false;
+      window.clearTimeout(revealTimer);
+      if (!readySent) releaseHero();
       cancelAnimationFrame(raf);
       applyRef.current = null;
       resizeObserver.disconnect();
