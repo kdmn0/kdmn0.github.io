@@ -57,6 +57,23 @@ const SPLAT_SPEED = 7; // impacts faster than this burst the ball
 const MAX_THROW = 38; // px / frame
 const GRAB_PILE = 1.2; // px of snow needed under the cursor to start a ball
 
+// --- Snowmen -------------------------------------------------------------
+// A ball that comes to rest on a box stays there as a base. Dropping a
+// ball (not much bigger) onto the top of a stack adds it: 2 balls get a face,
+// 3 get arms and a hat. A hard throw knocks parts off.
+
+const MAX_STACKS = 3;
+const STACK_DELAY = 20; // frames a ball must rest on a box before it stays
+const MAX_PARTS = 3;
+const COAL = '#1c1917';
+const CARROT = '#f97316';
+const STICK = '#7c5a3a';
+
+const HINTS = {
+  stack: { tr: 'Üstüne bir kartopu daha bırak ☃', en: 'Drop another snowball on top ☃' },
+  third: { tr: 'Bir tane daha: kollar ve şapka 🎩', en: 'One more for arms and a hat 🎩' },
+};
+
 // No WebGL, or WebGL on a software rasteriser, means the browser composites
 // without the GPU: a full-screen animated canvas is expensive there.
 function isLowPowerGraphics() {
@@ -147,6 +164,9 @@ export default function Snowfall() {
     const pointer = { x: -1, y: -1, history: [] }; // history: { x, y, t }
     let ball = null; // { x, y, vx, vy, r, held, rest }
     let bits = []; // splat particles { x, y, vx, vy, r, life }
+    let stacks = []; // snowmen { el, ox, parts: [{ r, pop }] } — ox is x within the box
+    let props = []; // flying coal / carrot / hat / sticks { kind, x, y, vx, vy, rot, vr, s, life }
+    let hint = null; // { text, stack, life }
     let cursorSet = '';
     let suppressClickUntil = 0;
 
@@ -275,9 +295,154 @@ export default function Snowfall() {
       document.documentElement.style.cursor = value;
     };
 
+    // --- Snowmen -------------------------------------------------------------
+
+    // Part centres in viewport coordinates, bottom to top.
+    const stackGeometry = (stack, rect) => {
+      const base = stack.parts[0].r;
+      const x = Math.max(rect.left + base, Math.min(rect.left + stack.ox, rect.right - base));
+      const geo = [];
+      let prev = null;
+      for (const p of stack.parts) {
+        // The base sinks a little into the snow; each ball nestles into the one below.
+        const y = prev ? prev.y - (prev.r + p.r) * 0.78 : rect.top - p.r * 0.85;
+        prev = { x, y, r: p.r };
+        geo.push(prev);
+      }
+      return geo;
+    };
+
+    const showHint = (key, stack) => {
+      try {
+        if (localStorage.getItem(`snow-hint-${key}`)) return;
+        localStorage.setItem(`snow-hint-${key}`, '1');
+      } catch {
+        // Storage blocked: still show it, just not remembered.
+      }
+      const lang = document.documentElement.lang?.startsWith('en') ? 'en' : 'tr';
+      hint = { text: HINTS[key][lang], stack, life: 330 };
+    };
+
+    const addStack = (el, rect, b) => {
+      if (stacks.length >= MAX_STACKS) {
+        // Make room by melting the oldest lone base; finished snowmen stay.
+        const i = stacks.findIndex((s) => s.parts.length < 2);
+        if (i === -1) return false;
+        const old = stacks[i];
+        const oldRect = old.el.isConnected ? old.el.getBoundingClientRect() : null;
+        if (oldRect) for (const g of stackGeometry(old, oldRect)) burst(g.x, g.y, g.r * 0.6);
+        stacks.splice(i, 1);
+      }
+      const stack = { el, ox: b.x - rect.left, parts: [{ r: b.r, pop: 10 }] };
+      stacks.push(stack);
+      showHint('stack', stack);
+      return true;
+    };
+
+    const spawnProps = (head, mid, dirx, withHat) => {
+      const fling = (kind, x, y, s) =>
+        props.push({
+          kind,
+          x,
+          y,
+          s,
+          vx: dirx * (2 + Math.random() * 2) + (Math.random() - 0.5) * 2,
+          vy: -2 - Math.random() * 3,
+          rot: Math.random() * Math.PI,
+          vr: (Math.random() - 0.5) * 0.4,
+          life: 1,
+        });
+      fling('coal', head.x - head.r * 0.33, head.y - head.r * 0.15, head.r);
+      fling('coal', head.x + head.r * 0.33, head.y - head.r * 0.15, head.r);
+      fling('carrot', head.x, head.y, head.r);
+      if (withHat) {
+        fling('hat', head.x, head.y - head.r, head.r);
+        fling('stick', mid.x - mid.r, mid.y, mid.r);
+        fling('stick', mid.x + mid.r, mid.y, mid.r);
+      }
+    };
+
+    // Knock off part `index` and everything above it.
+    const knock = (stack, rect, index, dirx, diry, impact) => {
+      const geo = stackGeometry(stack, rect);
+      const count = stack.parts.length;
+      for (let i = index; i < geo.length; i++) burst(geo[i].x, geo[i].y, geo[i].r, dirx, diry);
+      if (count >= 2) spawnProps(geo[count - 1], geo[1], dirx, count >= 3);
+      stack.parts.length = index;
+      if (!index) stacks = stacks.filter((s) => s !== stack);
+      if (hint?.stack === stack) hint = null;
+      shake(stack.el, dirx, diry, impact);
+    };
+
+    // A flying ball meeting a snowman: stack onto it, knock it, or bounce off.
+    // Returns true when the ball is used up.
+    const collideStacks = (byEl) => {
+      for (const stack of stacks) {
+        const entry = byEl.get(stack.el);
+        if (!entry) continue;
+        const geo = stackGeometry(stack, entry.rect);
+        for (let i = geo.length - 1; i >= 0; i--) {
+          const p = geo[i];
+          const dx = ball.x - p.x;
+          const dy = ball.y - p.y;
+          const sum = ball.r + p.r;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= sum * sum) continue;
+
+          const d = Math.sqrt(d2) || 0.001;
+          const nx = dx / d;
+          const ny = dy / d;
+          const impact = -(ball.vx * nx + ball.vy * ny);
+          const onTop = i === geo.length - 1 && ny < -0.45;
+
+          // Anything not much bigger than the top ball is accepted and packed
+          // down to a nice proportion, so you don't need pixel-perfect sizes.
+          if (onTop && stack.parts.length < MAX_PARTS && impact < SPLAT_SPEED && ball.r <= p.r * 1.25) {
+            stack.parts.push({ r: Math.max(4, Math.min(ball.r, p.r * 0.8)), pop: 12 });
+            burst(p.x, p.y - p.r, ball.r * 0.35);
+            if (stack.parts.length === 2) showHint('third', stack);
+            else if (hint?.stack === stack) hint = null;
+            if (stack.parts.length === MAX_PARTS) burst(p.x, p.y - p.r - ball.r * 2, ball.r * 1.2);
+            ball = null;
+            return true;
+          }
+
+          if (impact > SPLAT_SPEED * 0.8) {
+            knock(stack, entry.rect, i, -nx, -ny, impact);
+            burst(ball.x, ball.y, ball.r, nx, ny);
+            ball = null;
+            return true;
+          }
+
+          if (impact > 0) {
+            ball.x = p.x + nx * sum;
+            ball.y = p.y + ny * sum;
+            ball.vx += nx * impact * 1.4;
+            ball.vy += ny * impact * 1.4;
+          }
+          // Too big (or the snowman is finished): roll off instead of balancing.
+          if (onTop) ball.vx += (dx === 0 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(dx)) * 0.6;
+          return false;
+        }
+      }
+      return false;
+    };
+
+    const updateProps = (dt) => {
+      if (!props.length) return;
+      for (const p of props) {
+        p.vy += GRAVITY * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vr * dt;
+        p.life -= 0.012 * dt;
+      }
+      props = props.filter((p) => p.life > 0 && p.y < height + 30);
+    };
+
     // --- Snowball physics ---------------------------------------------------
 
-    const updateBall = (visible, dt) => {
+    const updateBall = (visible, byEl, dt) => {
       if (!ball) return;
 
       if (ball.held) {
@@ -287,7 +452,7 @@ export default function Snowfall() {
         const hit = pileAt(pointer.x, pointer.y, visible);
         if (hit && ball.r < BALL_MAX_R) {
           const area = scoop(hit.entry.pile, pointer.x - hit.entry.rect.left, 7, 0.35 * dt);
-          ball.r = Math.min(BALL_MAX_R, Math.sqrt(ball.r * ball.r + (area * 1.4) / Math.PI));
+          ball.r = Math.min(BALL_MAX_R, Math.sqrt(ball.r * ball.r + (area * 2.4) / Math.PI));
         }
         return;
       }
@@ -313,6 +478,8 @@ export default function Snowfall() {
         ball = null;
         return;
       }
+
+      if (collideStacks(byEl)) return;
 
       // Boxes are solid.
       for (const { el, rect, pile } of visible) {
@@ -361,10 +528,15 @@ export default function Snowfall() {
         ball.vy += ny * impact * 1.4;
         if (impact > 2.5) shake(el, -nx, -ny, impact * 0.5);
 
-        // Resting on top of a box: after a moment it melts into the pile.
+        // Resting on top of a box: it stays as a snowman base, or (when there
+        // are already enough snowmen) melts into the pile after a moment.
         if (ny < -0.7 && Math.abs(ball.vy) < 1.2) {
           ball.vx *= 0.9;
           ball.rest = (ball.rest || 0) + dt;
+          if (ball.rest > STACK_DELAY && Math.abs(ball.vx) < 0.6 && addStack(el, rect, ball)) {
+            ball = null;
+            return;
+          }
           if (ball.rest > 90) {
             deposit(pile, ball.x - rect.left, ball.r * 0.4, Math.round(ball.r / BIN_W) + 2);
             burst(ball.x, ball.y, ball.r * 0.4);
@@ -440,16 +612,15 @@ export default function Snowfall() {
       ctx.closePath();
     };
 
-    const drawBall = () => {
-      if (!ball) return;
-      const { x, y, r } = ball;
-      // A soft offset disc instead of shadowBlur, which is expensive to raster.
-      ctx.globalAlpha = 0.3;
-      ctx.fillStyle = '#000000';
-      ctx.beginPath();
-      ctx.arc(x, y + 3, r * 1.08, 0, Math.PI * 2);
-      ctx.fill();
-
+    const drawSnowball = (x, y, r, shadow = true) => {
+      if (shadow) {
+        // A soft offset disc instead of shadowBlur, which is expensive to raster.
+        ctx.globalAlpha = 0.3;
+        ctx.fillStyle = '#000000';
+        ctx.beginPath();
+        ctx.arc(x, y + 3, r * 1.08, 0, Math.PI * 2);
+        ctx.fill();
+      }
       const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
       g.addColorStop(0, '#ffffff');
       g.addColorStop(0.7, '#eef2f8');
@@ -459,6 +630,159 @@ export default function Snowfall() {
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = '#ffffff';
+    };
+
+    const drawBall = () => {
+      if (ball) drawSnowball(ball.x, ball.y, ball.r);
+    };
+
+    const dot = (x, y, r) => {
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+    };
+
+    const drawCarrot = (x, y, r) => {
+      ctx.fillStyle = CARROT;
+      ctx.beginPath();
+      ctx.moveTo(x, y - r * 0.1);
+      ctx.lineTo(x + r * 0.75, y + r * 0.02);
+      ctx.lineTo(x, y + r * 0.13);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    const drawHat = (x, y, r) => {
+      // (x, y) is the middle of the brim.
+      ctx.fillStyle = COAL;
+      ctx.fillRect(x - r * 0.78, y - r * 0.08, r * 1.56, Math.max(2, r * 0.16));
+      ctx.fillRect(x - r * 0.5, y - r * 0.9, r * 1.0, r * 0.84);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(x - r * 0.5, y - r * 0.24, r * 1.0, r * 0.16);
+    };
+
+    const drawStick = (x0, y0, x1, y1, w) => {
+      ctx.strokeStyle = STICK;
+      ctx.lineWidth = w;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      // A little twig near the hand.
+      const tx = x0 + (x1 - x0) * 0.72;
+      const ty = y0 + (y1 - y0) * 0.72;
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx + (x1 - x0) * 0.12, ty - Math.abs(x1 - x0) * 0.22);
+      ctx.stroke();
+    };
+
+    const drawSnowman = (stack, rect) => {
+      const geo = stackGeometry(stack, rect);
+      const n = geo.length;
+      const base = geo[0];
+
+      // Contact shadow on the box.
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = '#000000';
+      ctx.beginPath();
+      ctx.ellipse(base.x, rect.top + 1, base.r * 0.95, Math.max(1.5, base.r * 0.18), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Arms go behind the body.
+      if (n >= 3) {
+        const m = geo[1];
+        const w = Math.max(1.5, m.r * 0.12);
+        ctx.globalAlpha = 1;
+        for (const side of [-1, 1]) {
+          drawStick(m.x + side * m.r * 0.6, m.y - m.r * 0.1, m.x + side * m.r * 1.9, m.y - m.r * 0.95, w);
+        }
+      }
+
+      stack.parts.forEach((part, i) => {
+        // Freshly added balls squash-bounce for a moment.
+        const s = 1 + 0.012 * Math.max(0, part.pop);
+        drawSnowball(geo[i].x, geo[i].y, geo[i].r * s, i === 0);
+      });
+
+      if (n < 2) return;
+      const head = geo[n - 1];
+      const body = geo[n >= 3 ? 1 : 0];
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = COAL;
+      ctx.beginPath();
+      // Buttons.
+      const br = Math.max(1, body.r * 0.08);
+      for (const k of [-0.32, 0, 0.32]) dot(body.x, body.y + body.r * k, br);
+      // Eyes and smile.
+      const er = Math.max(1.1, head.r * 0.1);
+      dot(head.x - head.r * 0.33, head.y - head.r * 0.18, er);
+      dot(head.x + head.r * 0.33, head.y - head.r * 0.18, er);
+      const mr = Math.max(0.8, head.r * 0.06);
+      for (let k = -2; k <= 2; k++) {
+        const a = Math.PI / 2 + k * 0.32;
+        dot(head.x + Math.cos(a) * head.r * 0.5, head.y + Math.sin(a) * head.r * 0.5 - head.r * 0.05, mr);
+      }
+      ctx.fill();
+      drawCarrot(head.x, head.y + head.r * 0.02, head.r);
+
+      if (n >= 3) {
+        ctx.save();
+        ctx.translate(head.x, head.y);
+        ctx.rotate(-0.12);
+        drawHat(0, -head.r * 0.72, head.r);
+        ctx.restore();
+      }
+      ctx.fillStyle = '#ffffff';
+    };
+
+    const drawProps = () => {
+      for (const p of props) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, p.life * 2);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        if (p.kind === 'coal') {
+          ctx.fillStyle = COAL;
+          ctx.beginPath();
+          dot(0, 0, Math.max(1.1, p.s * 0.1));
+          ctx.fill();
+        } else if (p.kind === 'carrot') {
+          drawCarrot(-p.s * 0.35, 0, p.s);
+        } else if (p.kind === 'hat') {
+          drawHat(0, p.s * 0.4, p.s);
+        } else {
+          drawStick(-p.s * 0.65, p.s * 0.4, p.s * 0.65, -p.s * 0.4, Math.max(1.5, p.s * 0.12));
+        }
+        ctx.restore();
+      }
+      ctx.fillStyle = '#ffffff';
+    };
+
+    const drawHint = (byEl) => {
+      if (!hint) return;
+      const entry = byEl.get(hint.stack.el);
+      if (!entry || !hint.stack.parts.length) return;
+      const geo = stackGeometry(hint.stack, entry.rect);
+      const head = geo[geo.length - 1];
+      const x = head.x;
+      const y = head.y - head.r - (geo.length >= 3 ? head.r * 1.1 : 0) - 16;
+
+      ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const w = ctx.measureText(hint.text).width + 18;
+      const alpha = Math.min(1, hint.life / 30, (330 - hint.life) / 15);
+
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.fillStyle = '#18181b';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x - w / 2, y - 12, w, 24, 12);
+      else ctx.rect(x - w / 2, y - 12, w, 24);
+      ctx.fill();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#fafafa';
+      ctx.fillText(hint.text, x, y + 0.5);
       ctx.fillStyle = '#ffffff';
     };
 
@@ -494,6 +818,16 @@ export default function Snowfall() {
         }
         ctx.fill();
       }
+
+      if (stacks.length || hint) {
+        const byEl = new Map(visible.map((v) => [v.el, v]));
+        for (const stack of stacks) {
+          const entry = byEl.get(stack.el);
+          if (entry) drawSnowman(stack, entry.rect);
+        }
+        drawHint(byEl);
+      }
+      if (props.length) drawProps();
       drawBall();
       ctx.globalAlpha = 1;
     };
@@ -536,8 +870,17 @@ export default function Snowfall() {
         else if (f.x > width + 5) f.x = -5;
       }
 
-      updateBall(visible, dt);
+      // Snowmen live on their box; a box that left the page (navigation) takes them along.
+      if (stacks.length) {
+        stacks = stacks.filter((s) => s.el.isConnected);
+        for (const s of stacks) for (const p of s.parts) if (p.pop > 0) p.pop -= dt;
+      }
+      if (hint && (hint.life -= dt) <= 0) hint = null;
+
+      const byEl = ball && stacks.length ? new Map(visible.map((v) => [v.el, v])) : null;
+      updateBall(visible, byEl, dt);
       updateBits(visible, dt);
+      updateProps(dt);
       for (const { pile } of visible) settle(pile.bins, dt);
 
       if (ball?.held) setCursor('grabbing');
@@ -580,7 +923,7 @@ export default function Snowfall() {
         y: e.clientY,
         vx: 0,
         vy: 0,
-        r: Math.max(3, Math.sqrt((area * 1.4) / Math.PI)),
+        r: Math.max(3, Math.sqrt((area * 2.4) / Math.PI)),
         held: true,
         rest: 0,
       };
