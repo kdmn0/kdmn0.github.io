@@ -41,6 +41,21 @@ const SPLAT_SPEED = 7; // impacts faster than this burst the ball
 const MAX_THROW = 38; // px / frame
 const GRAB_PILE = 1.2; // px of snow needed under the cursor to start a ball
 
+// No WebGL, or WebGL on a software rasteriser, means the browser composites
+// without the GPU: a full-screen animated canvas is expensive there.
+function isLowPowerGraphics() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    if (!gl) return true;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /swiftshader|llvmpipe|software|basic render/i.test(renderer);
+  } catch {
+    return true;
+  }
+}
+
 function hasSurface(el) {
   const s = getComputedStyle(el);
   if (s.position === 'fixed' || s.visibility === 'hidden' || s.pointerEvents === 'none') return false;
@@ -85,7 +100,12 @@ export default function Snowfall() {
   const canvasRef = useRef(null);
   const redrawRef = useRef(null);
 
-  useLenis(() => redrawRef.current?.());
+  const lenisRef = useRef(null);
+
+  const lenis = useLenis(() => redrawRef.current?.());
+  useEffect(() => {
+    lenisRef.current = lenis;
+  }, [lenis]);
 
   useEffect(() => {
     if (!isSnowSeason()) return undefined;
@@ -95,6 +115,7 @@ export default function Snowfall() {
     const ctx = canvas?.getContext('2d');
     if (!ctx) return undefined;
 
+    const lowPower = isLowPowerGraphics();
     let width = 0;
     let height = 0;
     let flakes = [];
@@ -127,14 +148,16 @@ export default function Snowfall() {
     };
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Soft dots don't need retina sharpness; fewer pixels = cheaper full-screen repaints.
+      const dpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1 : 1.5);
       width = window.innerWidth;
       height = window.innerHeight;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const target = Math.max(40, Math.min(180, Math.round((width * height) / 9500)));
+      let target = Math.max(40, Math.min(180, Math.round((width * height) / 9500)));
+      if (lowPower) target = Math.round(target * 0.5);
       if (flakes.length > target) flakes.length = target;
       while (flakes.length < target) flakes.push(createFlake(width, height));
       refreshLedges();
@@ -434,6 +457,11 @@ export default function Snowfall() {
     };
 
     const frame = (now) => {
+      // Without GPU compositing every repaint is costly: settle for ~30fps.
+      if (lowPower && last && now - last < 30) {
+        rafId = requestAnimationFrame(frame);
+        return;
+      }
       // Normalise to ~60fps steps so speed is the same on 120Hz screens.
       const dt = last ? Math.min((now - last) / 16.67, 3) : 1;
       last = now;
@@ -476,7 +504,8 @@ export default function Snowfall() {
         setCursor(hit && hit.h > GRAB_PILE ? 'grab' : '');
       }
 
-      render(visible);
+      // During a Lenis smooth scroll its scroll event repaints this frame anyway.
+      if (lenisRef.current?.isScrolling !== 'smooth') render(visible);
       rafId = requestAnimationFrame(frame);
     };
 
