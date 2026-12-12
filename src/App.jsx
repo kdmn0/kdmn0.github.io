@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ScrollToTop from './components/ScrollToTop';
+import Snowfall from './components/Snowfall';
 import ReactLenis from 'lenis/react';
 
 const LazyCommandPalette = lazy(() => import('./components/CommandPalette'));
@@ -123,6 +124,7 @@ function App({ ssrPages = null }) {
 
   const content = (
     <>
+      {!ssrPages && <Snowfall />}
       {!ssrPages && paletteActivated && (
         <Suspense fallback={null}>
           <LazyCommandPalette defaultOpen />
