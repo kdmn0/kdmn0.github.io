@@ -8,20 +8,36 @@ function isSnowSeason(date = new Date()) {
   return month === 11 || (month === 0 && day <= 15);
 }
 
-function createFlake(width, height, randomY = true) {
+// Flakes are drawn in a few opacity layers, one fill() per layer.
+const ALPHA_LAYERS = 4;
+const layerAlpha = (layer) => 0.25 + ((layer + 0.5) / ALPHA_LAYERS) * 0.55;
+
+// top: first visible row (flakes start just above it), bottom: viewport height.
+function createFlake(width, top, bottom, randomY = true) {
   // depth: 0 = far (small, slow, faint), 1 = near (big, fast, bright)
   const depth = Math.random();
   return {
     x: Math.random() * width,
-    y: randomY ? Math.random() * height : -10,
+    y: randomY ? top + Math.random() * (bottom - top) : top - 10,
     depth,
     r: 0.6 + depth * 2.2,
     speed: 0.25 + depth * 0.9,
     drift: (Math.random() - 0.5) * 0.3,
     sway: 0.4 + Math.random() * 0.8,
     phase: Math.random() * Math.PI * 2,
-    alpha: 0.25 + depth * 0.55,
+    layer: Math.min(ALPHA_LAYERS - 1, Math.floor(depth * ALPHA_LAYERS)),
   };
+}
+
+// The sticky navbar blurs what's behind it (backdrop-filter). Keeping snow out
+// from under it saves the browser re-blurring the navbar on every frame.
+function headerBottom() {
+  const header = document.querySelector('header');
+  if (!header) return 0;
+  const pos = getComputedStyle(header).position;
+  if (pos !== 'sticky' && pos !== 'fixed') return 0;
+  const r = header.getBoundingClientRect();
+  return r.top <= 0 ? Math.max(0, Math.round(r.bottom)) : 0;
 }
 
 // --- Snow piles on boxes -------------------------------------------------
@@ -118,6 +134,7 @@ export default function Snowfall() {
     const lowPower = isLowPowerGraphics();
     let width = 0;
     let height = 0;
+    let top = 0; // viewport y where the canvas starts (bottom of the sticky navbar)
     let flakes = [];
     let rafId = 0;
     let last = 0;
@@ -143,23 +160,33 @@ export default function Snowfall() {
       return p;
     };
 
-    const refreshLedges = () => {
-      ledges = findLedges();
-    };
-
-    const resize = () => {
+    // The canvas covers the viewport below the navbar. Drawing still uses
+    // viewport coordinates: the transform shifts everything up by `top`.
+    const layoutCanvas = () => {
       // Soft dots don't need retina sharpness; fewer pixels = cheaper full-screen repaints.
       const dpr = Math.min(window.devicePixelRatio || 1, lowPower ? 1 : 1.5);
       width = window.innerWidth;
       height = window.innerHeight;
+      top = Math.min(headerBottom(), height);
+      canvas.style.top = `${top}px`;
+      canvas.style.height = `${height - top}px`;
       canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvas.height = Math.max(1, Math.round((height - top) * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, -top * dpr);
+    };
 
+    const refreshLedges = () => {
+      ledges = findLedges();
+      // Navbar height can change (mobile menu, a page without the navbar).
+      if (headerBottom() !== top) layoutCanvas();
+    };
+
+    const resize = () => {
+      layoutCanvas();
       let target = Math.max(40, Math.min(180, Math.round((width * height) / 9500)));
       if (lowPower) target = Math.round(target * 0.5);
       if (flakes.length > target) flakes.length = target;
-      while (flakes.length < target) flakes.push(createFlake(width, height));
+      while (flakes.length < target) flakes.push(createFlake(width, top, height));
       refreshLedges();
     };
 
@@ -391,7 +418,8 @@ export default function Snowfall() {
       return visible;
     };
 
-    const drawPile = (rect, pile) => {
+    // Adds the pile's outline to the current path (all piles share one fill).
+    const tracePile = (rect, pile) => {
       const { bins } = pile;
       let any = false;
       for (let i = 0; i < bins.length; i++) {
@@ -402,54 +430,68 @@ export default function Snowfall() {
       }
       if (!any) return;
 
-      const top = rect.top + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(rect.left, top);
+      const base = rect.top + 0.5;
+      ctx.moveTo(rect.left, base);
       for (let i = 0; i < bins.length; i++) {
         const x = Math.min(rect.left + i * BIN_W + BIN_W / 2, rect.right);
-        ctx.lineTo(x, top - bins[i]);
+        ctx.lineTo(x, base - bins[i]);
       }
-      ctx.lineTo(rect.right, top);
+      ctx.lineTo(rect.right, base);
       ctx.closePath();
-      ctx.globalAlpha = 0.92;
-      ctx.fill();
     };
 
     const drawBall = () => {
       if (!ball) return;
       const { x, y, r } = ball;
+      // A soft offset disc instead of shadowBlur, which is expensive to raster.
+      ctx.globalAlpha = 0.3;
+      ctx.fillStyle = '#000000';
+      ctx.beginPath();
+      ctx.arc(x, y + 3, r * 1.08, 0, Math.PI * 2);
+      ctx.fill();
+
       const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
       g.addColorStop(0, '#ffffff');
       g.addColorStop(0.7, '#eef2f8');
       g.addColorStop(1, '#c9d3e2');
       ctx.globalAlpha = 1;
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-      ctx.shadowBlur = 10;
-      ctx.shadowOffsetY = 3;
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.shadowColor = 'transparent';
-      ctx.shadowBlur = 0;
-      ctx.shadowOffsetY = 0;
       ctx.fillStyle = '#ffffff';
     };
 
     const render = (visible) => {
-      ctx.clearRect(0, 0, width, height);
+      ctx.clearRect(0, top, width, height - top);
       ctx.fillStyle = '#ffffff';
-      for (const f of flakes) {
-        ctx.globalAlpha = f.alpha;
+
+      // One path + fill per opacity layer instead of one per flake.
+      for (let layer = 0; layer < ALPHA_LAYERS; layer++) {
+        ctx.globalAlpha = layerAlpha(layer);
         ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        for (const f of flakes) {
+          if (f.layer !== layer) continue;
+          ctx.moveTo(f.x + f.r, f.y);
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        }
         ctx.fill();
       }
-      for (const { rect, pile } of visible) drawPile(rect, pile);
-      for (const b of bits) {
-        ctx.globalAlpha = Math.max(0, Math.min(1, b.life * 1.5)) * 0.9;
+
+      ctx.globalAlpha = 0.92;
+      ctx.beginPath();
+      for (const { rect, pile } of visible) tracePile(rect, pile);
+      ctx.fill();
+
+      if (bits.length) {
+        ctx.globalAlpha = 0.85;
         ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        for (const b of bits) {
+          // Fade out by shrinking, so all bits can share a single fill.
+          const r = b.r * Math.max(0, Math.min(1, b.life * 1.5));
+          ctx.moveTo(b.x + r, b.y);
+          ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+        }
         ctx.fill();
       }
       drawBall();
@@ -489,7 +531,7 @@ export default function Snowfall() {
           }
         }
 
-        if (landed || f.y - f.r > height) Object.assign(f, createFlake(width, height, false));
+        if (landed || f.y - f.r > height) Object.assign(f, createFlake(width, top, height, false));
         if (f.x < -5) f.x = width + 5;
         else if (f.x > width + 5) f.x = -5;
       }
