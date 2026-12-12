@@ -21,7 +21,23 @@ function shouldUseLightweightHero() {
   const lowCores =
     typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 2;
 
-  return isMobileViewport || prefersReducedMotion || saveData || lowCores;
+  return isMobileViewport || prefersReducedMotion || saveData || lowCores || !hasWebGL();
+}
+
+// GPU blocklisted or hardware acceleration off: Three.js would only log
+// "Error creating WebGL context" and leave the hero empty, so use the static badge.
+let webglSupport;
+function hasWebGL() {
+  if (webglSupport !== undefined) return webglSupport;
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    webglSupport = Boolean(gl);
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    webglSupport = false;
+  }
+  return webglSupport;
 }
 
 class CanvasErrorBoundary extends Component {
