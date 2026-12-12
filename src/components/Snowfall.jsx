@@ -69,6 +69,10 @@ const GRAB_PILE = 1.2; // px of snow needed under the cursor to start a ball
 const MAX_STACKS = 3;
 const STACK_DELAY = 20; // frames a ball must rest on a box before it stays
 const MAX_PARTS = 3;
+// With a mouse, a small finished snowman shows up on its own a while after the
+// snow starts, as a hint of what the snow can do (no instructions on screen).
+const DEMO_DELAY = 9000; // ms after the snow starts
+const DEMO_PARTS = [11, 8.5, 6.5]; // radii, bottom to top
 const COAL = '#1c1917';
 const CARROT = '#f97316';
 const STICK = '#7c5a3a';
@@ -76,6 +80,7 @@ const STICK = '#7c5a3a';
 const HINTS = {
   stack: { tr: 'Üstüne bir kartopu daha bırak ☃', en: 'Drop another snowball on top ☃' },
   third: { tr: 'Bir tane daha: kollar ve şapka 🎩', en: 'One more for arms and a hat 🎩' },
+  grab: { tr: 'tut · sürükle · fırlat', en: 'hold · drag · throw' },
 };
 
 // No WebGL, or WebGL on a software rasteriser, means the browser composites
@@ -387,15 +392,57 @@ export default function Snowfall() {
       return geo;
     };
 
-    const showHint = (key, stack) => {
+    // True the first time a hint is asked for (remembered across visits).
+    const firstTime = (key) => {
       try {
-        if (localStorage.getItem(`snow-hint-${key}`)) return;
+        if (localStorage.getItem(`snow-hint-${key}`)) return false;
         localStorage.setItem(`snow-hint-${key}`, '1');
       } catch {
         // Storage blocked: still show it, just not remembered.
       }
-      const lang = document.documentElement.lang?.startsWith('en') ? 'en' : 'tr';
-      hint = { text: HINTS[key][lang], stack, life: 330 };
+      return true;
+    };
+    const hintText = (key) => HINTS[key][document.documentElement.lang?.startsWith('en') ? 'en' : 'tr'];
+
+    const showHint = (key, stack) => {
+      if (firstTime(key)) hint = { text: hintText(key), stack, life: 330 };
+    };
+
+    // --- Demo snowman and the grab hint (mouse / trackpad only) -----------
+
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    let demoPlaced = !finePointer;
+    const demoTimers = [];
+    let grabHover = 0; // frames the cursor has rested on grabbable snow
+    let grabHinted = !finePointer;
+    let cursorHint = null; // { text, life }
+
+    const placeDemo = (visible, now) => {
+      if (demoPlaced || !fadeStart || now - fadeStart < DEMO_DELAY || ball || stacks.length) return;
+      for (const { el, rect } of visible) {
+        if (rect.width < 110 || rect.top < top + 70 || rect.top > height - 30) continue;
+        for (const ox of [rect.width - 26, 26]) {
+          const x = rect.left + ox;
+          // Only where nothing but background is above the box, so no text gets covered.
+          const clear = [8, 26, 46].every((dy) => {
+            const hit = document.elementFromPoint(x, rect.top - dy);
+            return hit && hit !== el && hit.contains(el);
+          });
+          if (!clear) continue;
+          demoPlaced = true;
+          const stack = { el, ox, parts: [{ r: DEMO_PARTS[0], pop: 12 }] };
+          stacks.push(stack);
+          // Built up one ball at a time.
+          for (let i = 1; i < DEMO_PARTS.length; i++) {
+            demoTimers.push(
+              window.setTimeout(() => {
+                if (stacks.includes(stack) && stack.parts.length === i) stack.parts.push({ r: DEMO_PARTS[i], pop: 12 });
+              }, i * 300),
+            );
+          }
+          return;
+        }
+      }
     };
 
     const addStack = (el, rect, b) => {
@@ -839,31 +886,42 @@ export default function Snowfall() {
       ctx.fillStyle = '#ffffff';
     };
 
+    // A small dark pill with text; (x, y) is its centre, or its left middle when left.
+    const drawPill = (text, x, y, alpha, left = false, size = 12) => {
+      ctx.font = `600 ${size}px ui-sans-serif, system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const w = ctx.measureText(text).width + size * 1.5;
+      const h = size * 2;
+      const cx = left ? x + w / 2 : x;
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.fillStyle = '#18181b';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(cx - w / 2, y - h / 2, w, h, h / 2);
+      else ctx.rect(cx - w / 2, y - h / 2, w, h);
+      ctx.fill();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#fafafa';
+      ctx.fillText(text, cx, y + 0.5);
+      ctx.fillStyle = '#ffffff';
+    };
+
     const drawHint = (byEl) => {
       if (!hint) return;
       const entry = byEl.get(hint.stack.el);
       if (!entry || !hint.stack.parts.length) return;
       const geo = stackGeometry(hint.stack, entry.rect);
       const head = geo[geo.length - 1];
-      const x = head.x;
       const y = head.y - head.r - (geo.length >= 3 ? head.r * 1.1 : 0) - 16;
+      drawPill(hint.text, head.x, y, Math.min(1, hint.life / 30, (330 - hint.life) / 15));
+    };
 
-      ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const w = ctx.measureText(hint.text).width + 18;
-      const alpha = Math.min(1, hint.life / 30, (330 - hint.life) / 15);
-
-      ctx.globalAlpha = alpha * 0.85;
-      ctx.fillStyle = '#18181b';
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(x - w / 2, y - 12, w, 24, 12);
-      else ctx.rect(x - w / 2, y - 12, w, 24);
-      ctx.fill();
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = '#fafafa';
-      ctx.fillText(hint.text, x, y + 0.5);
-      ctx.fillStyle = '#ffffff';
+    // Small and soft, just above-right of the cursor: snow sits on top of a box,
+    // so above is open space while below is the box and its label.
+    const drawCursorHint = () => {
+      if (!cursorHint || pointer.x < 0) return;
+      const alpha = Math.min(1, cursorHint.life / 20, (220 - cursorHint.life) / 12) * 0.9;
+      drawPill(cursorHint.text, pointer.x + 10, pointer.y - 24, alpha, true, 11);
     };
 
     // Flakes, the ball in hand or in flight, splats and flying props: these
@@ -903,6 +961,7 @@ export default function Snowfall() {
 
       if (props.length) drawProps();
       drawBall();
+      drawCursorHint();
       ctx.globalAlpha = 1;
     };
 
@@ -1032,11 +1091,23 @@ export default function Snowfall() {
       updateProps(dt);
       for (const { pile } of visible) settle(pile.bins, dt);
 
-      if (ball?.held) setCursor('grabbing');
-      else {
+      if (ball?.held) {
+        setCursor('grabbing');
+        if (cursorHint) cursorHint.life = Math.min(cursorHint.life, 12); // got it: fade out
+      } else {
         const hit = pointer.x >= 0 && pileAt(pointer.x, pointer.y, visible);
-        setCursor(hit && hit.h > GRAB_PILE ? 'grab' : '');
+        const grabbable = hit && hit.h > GRAB_PILE;
+        setCursor(grabbable ? 'grab' : '');
+        // Resting on snow for a moment (the first time ever): say what it does.
+        if (!grabHinted) {
+          grabHover = grabbable ? grabHover + dt : 0;
+          if (grabHover > 27) {
+            grabHinted = true;
+            if (firstTime('grab')) cursorHint = { text: hintText('grab'), life: 220 };
+          }
+        }
       }
+      if (cursorHint && (cursorHint.life -= dt) <= 0) cursorHint = null;
 
       renderPiles(visible, now);
       // During a Lenis smooth scroll its scroll event repaints this frame anyway.
@@ -1150,7 +1221,11 @@ export default function Snowfall() {
       cancelHeroWait = whenHeroReady(begin);
     }, { timeout: 1500 });
     // Pages are lazy-loaded and change on navigation: look for boxes again now and then.
-    const ledgeTimer = window.setInterval(() => begun && refreshLedges(), 1500);
+    const ledgeTimer = window.setInterval(() => {
+      if (!begun) return;
+      refreshLedges();
+      placeDemo(lastVisible, performance.now());
+    }, 1500);
     const onResize = () => begun && resize();
     window.addEventListener('resize', onResize);
     window.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -1165,6 +1240,7 @@ export default function Snowfall() {
       stop();
       setCursor('');
       window.clearInterval(ledgeTimer);
+      demoTimers.forEach((id) => window.clearTimeout(id));
       window.clearTimeout(beginTimer);
       cancelIdle(idleHandle);
       cancelHeroWait();
