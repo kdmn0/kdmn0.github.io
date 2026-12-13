@@ -49,7 +49,9 @@ function headerBottom() {
 const BIN_W = 3; // px per height-map column
 const MAX_PILE = 7; // px, tallest a pile can grow
 const LAND_DEPTH = 0.35; // flakes "behind" this depth fall past boxes
-const LEDGE_SELECTOR = 'main [class*="rounded-"]';
+// Rounded boxes in the page (Tailwind rounded-* or the shared .card-base), plus the footer: its top edge is a long, flat
+// "ground" for snow to pile on and snowballs to land on.
+const LEDGE_SELECTOR = 'main [class*="rounded-"], main .card-base, body footer';
 const MAX_LEDGES = 80;
 
 // --- Snowballs -----------------------------------------------------------
@@ -126,6 +128,8 @@ function radiusOf(el) {
 }
 
 function shake(el, nx, ny, strength) {
+  // Page-wide surfaces (the footer) stay put: a whole band wobbling looks broken.
+  if (el.getBoundingClientRect().width > window.innerWidth * 0.7) return;
   const d = Math.min(6, 1.5 + strength * 0.25);
   el.animate?.(
     [
