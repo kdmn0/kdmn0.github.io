@@ -1,0 +1,15 @@
+{
+  "issues": {
+    "tokenlar": 19,
+    "button": 20,
+    "card-badge": 21,
+    "snowfall-ayarlar": 22,
+    "snowfall-entegrasyon": 23,
+    "lanyard-bagimsiz": 24,
+    "palette-bagimsiz": 25,
+    "lab-sayfasi": 26,
+    "lab-kontroller": 27,
+    "paket": 28
+  },
+  "anaPlan": 29
+}

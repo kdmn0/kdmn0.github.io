@@ -1,0 +1,184 @@
+{
+  "master": {
+    "title": "📋 Ana plan: UI kit yol haritası",
+    "intro": "Sitedeki bileşenleri (kar dahil) kendi UI kitine dönüştürme planı. Önce repo içinde toparlanır, sonra özel bileşenler siteden bağımsız hale gelir, ardından gizli bir /lab vitrin sayfası açılır. Ayrı bir paket ancak ikinci bir proje bu bileşenleri kullanmak istediğinde çıkarılır."
+  },
+  "milestones": [
+    { "key": "M1", "title": "M1 · Repo içi toparlama", "criteria": "Site aynı görünüyor ve ortak buton/kart/rozetler src/ui/'dan geliyor" },
+    { "key": "M2", "title": "M2 · Bağımsız bileşenler", "criteria": "Snowfall, Lanyard ve CommandPalette siteye özel hiçbir şeyi import etmiyor, her şeyi prop'tan alıyor" },
+    { "key": "M3", "title": "M3 · Vitrin", "criteria": "/lab sayfasında her bileşen ayarlarıyla canlı denenebiliyor" },
+    { "key": "M4", "title": "M4 · Paket (ertelendi)", "criteria": "İkinci bir proje bileşenleri paket olarak kuruyor" }
+  ],
+  "labels": [
+    { "name": "ertelendi", "color": "cfd3d7", "description": "Bilerek sonraya bırakıldı; koşulu gerçekleşince açılır" }
+  ],
+  "issues": [
+    {
+      "key": "tokenlar",
+      "title": "[UI] Renk, boşluk ve köşe değerlerini Tailwind token'larında topla",
+      "area": "ui",
+      "priority": "P0",
+      "milestone": "M1",
+      "assignee": "yigitardakidiman",
+      "labels": ["code-quality"],
+      "why": "Bileşenler ortak değerlere dayanmadan çıkarılırsa her biri kendi renk ve köşe değerini taşır. Sayfalarda tekrar eden `bg-white/[0.03]`, `border-white/[0.08]`, `rounded-xl` gibi değerler adlandırılmış token'lara dönüşmeli.",
+      "tasks": [
+        "Sayfalarda tekrar eden renk, kenarlık, köşe ve gölge değerlerini listele",
+        "`tailwind.config.js` içinde adlandırılmış token'lara (ör. `surface`, `line`, `radius-card`) çevir",
+        "Sayfalardaki tekrarları token'larla değiştir",
+        "Önce/sonra ekran görüntüleriyle görünümün değişmediğini kontrol et"
+      ],
+      "acceptance": "Ana sayfa, Hakkımda, Projeler ve Galeri token'lara geçtikten sonra öncekiyle piksel olarak aynı görünüyor.",
+      "outOfScope": "Yeni renk paleti ya da tasarım değişikliği."
+    },
+    {
+      "key": "button",
+      "title": "[UI] Button bileşenini src/ui altına çıkar",
+      "area": "ui",
+      "priority": "P1",
+      "milestone": "M1",
+      "assignee": "yigitardakidiman",
+      "why": "`index.css` içindeki `btn-primary` / `btn-outline` sınıfları ve sayfalara dağılmış buton biçimleri tek bileşende toplanmalı.",
+      "tasks": [
+        "`src/ui/Button.jsx`: `variant` (primary, outline, ghost), `size`, `as` (a / Link / button) ve ikon desteği",
+        "Ana sayfadaki CV / GitHub / İletişim butonlarını ve diğer butonları geçir",
+        "`btn-primary` / `btn-outline` sınıflarını kaldır",
+        "Klavye odağı ve `aria` davranışının aynı kaldığını kontrol et"
+      ],
+      "acceptance": "Projede `btn-primary` ve `btn-outline` geçmiyor ve bütün butonlar `src/ui/Button` ile aynı görünümde çiziliyor.",
+      "dependsOn": ["tokenlar"]
+    },
+    {
+      "key": "card-badge",
+      "title": "[UI] Card ve Badge bileşenlerini src/ui altına çıkar",
+      "area": "ui",
+      "priority": "P1",
+      "milestone": "M1",
+      "assignee": "yigitardakidiman",
+      "why": "Proje kartları, bilgi kutuları ve teknoloji etiketleri her sayfada ayrı yazılmış. Kar yığınları da bu kutuların üstünde birikiyor; ortak bir Card, kutuların tanınmasını da kolaylaştırır (bkz. Snowfall işi).",
+      "tasks": [
+        "`src/ui/Card.jsx` (yüzey, kenarlık, köşe, hover) ve `src/ui/Badge.jsx`",
+        "ProjectCard ve sayfalardaki kutuları geçir",
+        "Card'a kar yığınlarının seçebileceği bir işaret ekle (ör. `data-ledge`)"
+      ],
+      "acceptance": "Sayfalardaki kutular ve etiketler `src/ui/Card` / `src/ui/Badge` ile çiziliyor ve site öncekiyle aynı görünüyor.",
+      "dependsOn": ["tokenlar"]
+    },
+    {
+      "key": "snowfall-ayarlar",
+      "title": "[Snowfall] Siteye özel ayarları prop'lara taşı",
+      "area": "snow",
+      "priority": "P0",
+      "milestone": "M2",
+      "assignee": "yigitardakidiman",
+      "why": "Kar şu an siteye sıkı bağlı: kutuları `main [class*=\"rounded-\"]` seçicisiyle buluyor, navbar'ı `header` etiketinden tanıyor, mevsim tarihleri (1 Aralık – 15 Ocak) kodda sabit. Başka bir yerde kullanılabilmesi için bunlar dışarıdan verilmeli.",
+      "tasks": [
+        "Prop'lar: `ledgeSelector`, `topOffset` (sayı ya da fonksiyon), `season` (tarih aralığı ya da `always`), `color`, `density`",
+        "Özellik anahtarları: `piles`, `snowballs`, `snowmen`, `hints` (ipucu metinleri prop'tan, TR/EN varsayılanlı)",
+        "Varsayılanlar bugünkü davranışı birebir korusun; site `<Snowfall />` ile aynı çalışsın",
+        "Prop'ları JSDoc ile belgele"
+      ],
+      "acceptance": "Site varsayılan ayarlarla aynı çalışıyor ve Snowfall farklı bir seçici, mevsim ve renkle başka bir sayfada prop vererek kullanılabiliyor.",
+      "outOfScope": "Scroll kütüphanesi ve lanyard hazır sinyali (ayrı iş)."
+    },
+    {
+      "key": "snowfall-entegrasyon",
+      "title": "[Snowfall] Lenis ve hero hazır sinyalini isteğe bağlı yap",
+      "area": "snow",
+      "priority": "P1",
+      "milestone": "M2",
+      "assignee": "yigitardakidiman",
+      "why": "Snowfall `lenis/react`'ın `useLenis`'ini ve `src/lib/heroReady.js`'i doğrudan import ediyor. Lenis kullanmayan ya da lanyard'ı olmayan bir sayfada bu bağımlılıklar gereksiz.",
+      "tasks": [
+        "Scroll eşitlemesini bir `onScroll` aboneliği / adaptör prop'una çevir; Lenis adaptörünü sitede ver",
+        "Başlama koşulunu `startWhen` (Promise ya da callback) prop'una çevir; `heroReady`'i sitede bağla",
+        "Lenis kurulu değilken bileşenin çalıştığını doğrula"
+      ],
+      "acceptance": "Snowfall içinde `lenis` ve `heroReady` import'u yok ve Lenis'siz bir sayfada kar, yığınlar ve kartopu çalışıyor.",
+      "dependsOn": ["snowfall-ayarlar"]
+    },
+    {
+      "key": "lanyard-bagimsiz",
+      "title": "[Lanyard] Siteye özel varsayılanları ve hazır sinyalini dışarı al",
+      "area": "lanyard",
+      "priority": "P1",
+      "milestone": "M2",
+      "assignee": "yigitardakidiman",
+      "why": "Lanyard ayarlarının çoğunu prop'tan alıyor, ama `heroReady` sinyalini ve sticker'lı arka yüzü kendi içinde biliyor.",
+      "tasks": [
+        "`markHeroLoading` / `markHeroReady` yerine `onReady` callback'i",
+        "Sticker'lı arka yüzü `backPainter` (ya da benzeri) prop'u yap; sticker seti sitede kalsın",
+        "Portre fotoğrafı, renkler ve kayış metni gibi siteye özel varsayılanları gözden geçir"
+      ],
+      "acceptance": "Lanyard `src/lib` ya da `src/data` altından hiçbir şey import etmiyor ve site prop'larla bugünküyle aynı kartı gösteriyor."
+    },
+    {
+      "key": "palette-bagimsiz",
+      "title": "[UI] CommandPalette'i veriden ve router'dan bağımsız yap",
+      "area": "ui",
+      "priority": "P2",
+      "milestone": "M2",
+      "assignee": "yigitardakidiman",
+      "why": "CommandPalette blog verisini, sosyal bağlantıları, i18n'i ve router'ı doğrudan import ediyor. Komutlar dışarıdan verilirse her projede kullanılabilir.",
+      "tasks": [
+        "`commands` prop'u: başlık, grup, ikon, kısayol, `onSelect`",
+        "Blog, sosyal ve sayfa komutlarını sitede oluşturup ver",
+        "Metinleri (arama yer tutucusu, boş sonuç) prop'tan al"
+      ],
+      "acceptance": "CommandPalette `src/data`, `react-i18next` ve `react-router-dom` import etmiyor ve sitedeki palet aynı komutlarla çalışıyor.",
+      "outOfScope": "Folder: zaten büyük ölçüde bağımsız, yalnız vitrinde gösterilecek."
+    },
+    {
+      "key": "lab-sayfasi",
+      "title": "[Lab] Gizli /lab vitrin sayfasını kur",
+      "area": "lab",
+      "priority": "P1",
+      "milestone": "M3",
+      "assignee": "yigitardakidiman",
+      "why": "Bileşenleri tek yerde görmek, denemek ve portfolyoda göstermek için.",
+      "tasks": [
+        "`/:lang/lab` rotası (lazy), menüde yok",
+        "`noindex` ve sitemap / prerender dışı",
+        "Bölüm iskeleti: Button, Card, Badge, Folder"
+      ],
+      "acceptance": "/tr/lab açılıyor ve Button, Card, Badge, Folder örnekleri görünüyor, ama sayfa menüde, sitemap'te ve arama indekslemesinde yok.",
+      "dependsOn": ["button", "card-badge"]
+    },
+    {
+      "key": "lab-kontroller",
+      "title": "[Lab] Snowfall, Lanyard ve CommandPalette için ayar panelleri",
+      "area": "lab",
+      "priority": "P2",
+      "milestone": "M3",
+      "assignee": "yigitardakidiman",
+      "why": "Prop'lara ayrılan bileşenlerin ayarlarıyla canlı oynanabilsin.",
+      "tasks": [
+        "Snowfall: yoğunluk, renk, mevsim, özellik anahtarları",
+        "Lanyard: renk, kaplama, kayış, ön/arka yüz",
+        "CommandPalette: örnek komut listesiyle açma",
+        "Ayarları URL parametresinde tut ki paylaşılabilsin"
+      ],
+      "acceptance": "/tr/lab'da Snowfall, Lanyard ve CommandPalette'in ayarları değiştirilince bileşen anında güncelleniyor.",
+      "dependsOn": ["lab-sayfasi", "snowfall-entegrasyon", "lanyard-bagimsiz", "palette-bagimsiz"]
+    },
+    {
+      "key": "paket",
+      "title": "[Infra] Bileşenleri ayrı bir pakete çıkar (ikinci proje çıkınca)",
+      "area": "infra",
+      "priority": "P2",
+      "milestone": "M4",
+      "assignee": "yigitardakidiman",
+      "labels": ["ertelendi"],
+      "why": "Paket; sürüm yönetimi, belge ve geriye uyumluluk yükü getirir. Bu yük ancak bileşenleri kullanan ikinci bir proje olduğunda karşılığını verir. O zamana kadar bu issue açık bekler.",
+      "tasks": [
+        "Monorepo (workspaces) mu ayrı repo mu, karar ver ve ADR yaz",
+        "`src/ui` ve bağımsız bileşenleri pakete taşı, Three.js'i peer dependency yap",
+        "Sürümleme ve yayın akışı",
+        "Siteyi paketi kullanacak şekilde geçir"
+      ],
+      "acceptance": "İkinci proje ve bu site aynı bileşenleri paketten kurup kullanıyor.",
+      "outOfScope": "İkinci tüketici yokken yayın.",
+      "dependsOn": ["lab-kontroller"]
+    }
+  ]
+}
