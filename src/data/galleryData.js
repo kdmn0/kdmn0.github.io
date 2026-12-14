@@ -93,6 +93,21 @@ export const galleryData = [
     },
   },
   {
+    id: 13,
+    src: '/gallery/13.webp',
+    srcSet: '/gallery/13-400w.webp 400w, /gallery/13-800w.webp 800w, /gallery/13.webp 900w',
+    width: 900,
+    height: 1600,
+    caption: {
+      tr: 'Kışlık pixel-art avatarım ve robot yardımcısı',
+      en: 'My winter pixel-art avatar and its robot sidekick',
+    },
+    alt: {
+      tr: 'Laptop ekranında bere, atkı ve tulum giymiş, elinde İngiliz anahtarı tutan gözlüklü pixel-art Yiğit Arda Kıdıman karakteri ve yanında küçük bir robot',
+      en: 'Laptop screen showing a pixel-art character of Yiğit Arda Kıdıman in glasses, a beanie, scarf and overalls holding a wrench, next to a small robot',
+    },
+  },
+  {
     id: 7,
     src: '/gallery/7.webp',
     srcSet: '/gallery/7-400w.webp 400w, /gallery/7.webp 815w',
