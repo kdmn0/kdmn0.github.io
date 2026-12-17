@@ -5,6 +5,7 @@ import { Maximize2 } from 'lucide-react';
 import { galleryData, resolveLocalizedField } from '../data/galleryData';
 import LightboxModal from '../components/LightboxModal';
 import SEO from '../components/SEO';
+import GalleryTabs from '../components/GalleryTabs';
 
 const LOCAL_GALLERY_FALLBACK = '/img/gallery-placeholder.svg';
 
@@ -162,6 +163,7 @@ export default function Gallery() {
         path="gallery"
       />
       <h1 className="sr-only">{t('gallery.heading')} - {t('gallery.subtitle')}</h1>
+      <GalleryTabs active="photos" />
 
       {/* Row-first Masonry Grid */}
       <motion.div

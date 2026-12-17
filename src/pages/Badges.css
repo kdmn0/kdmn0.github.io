@@ -1,0 +1,318 @@
+/* ---------- Raf (shelf) ---------- */
+
+.badge-row {
+  position: relative;
+  padding-top: 14px;
+}
+
+/* Walnut plank: a lit top face, a grained front edge, and a soft shadow on the wall. */
+.badge-shelf {
+  position: relative;
+  z-index: 3;
+  height: 20px;
+  margin: 0 4px;
+  border-radius: 3px;
+  background:
+    /* lit top face */
+    linear-gradient(180deg, #c08a5b 0, #a8744a 5px, transparent 5px),
+    /* fine grain */
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.1) 0 1px, transparent 1px 3px),
+    /* long streaks */
+    repeating-linear-gradient(91deg, rgba(255, 220, 180, 0.05) 0 40px, rgba(0, 0, 0, 0.07) 40px 90px, transparent 90px 170px),
+    /* front edge */
+    linear-gradient(180deg, #7a4d2c 5px, #6b4226 55%, #4a2c18 100%);
+  box-shadow:
+    0 14px 22px -6px rgba(0, 0, 0, 0.7),
+    0 2px 0 rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 230, 200, 0.45),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* Black iron brackets under the plank, each held by two brass screws. */
+.badge-shelf-bracket {
+  position: absolute;
+  top: 100%;
+  width: 12px;
+  height: 30px;
+  transform: translateX(-50%);
+  z-index: -1;
+  border-radius: 0 0 6px 6px;
+  background: linear-gradient(90deg, #18181b, #3f3f46 45%, #18181b);
+  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.55);
+}
+.badge-shelf-bracket::before,
+.badge-shelf-bracket::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  transform: translateX(-50%);
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 35%, #fde68a, #b45309);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.4);
+}
+.badge-shelf-bracket::before { top: 7px; }
+.badge-shelf-bracket::after { top: 19px; }
+
+.badge-row-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--per-row, 4), minmax(0, 1fr));
+  gap: 0 clamp(12px, 3vw, 36px);
+  margin-top: -6px; /* hooks start under the shelf */
+  padding: 0 clamp(4px, 2vw, 24px);
+}
+
+/* ---------- Asılı kart ---------- */
+
+.badge-hanger {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 0 0 28px;
+  cursor: pointer;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.badge-hanger:focus-visible {
+  outline: none;
+}
+.badge-hanger:focus-visible .badge-card {
+  box-shadow:
+    0 0 0 2px #09090b,
+    0 0 0 4px #2563eb,
+    0 18px 30px rgba(0, 0, 0, 0.5);
+}
+
+.badge-swing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 210px);
+  transform-origin: 50% 0;
+  will-change: transform;
+}
+
+.lanyard-svg {
+  display: block;
+  position: relative;
+  z-index: 2;
+  overflow: visible;
+  width: min(46%, 100px);
+  height: auto;
+  margin-bottom: max(-11.5%, -25px); /* the clip bites over the card's top edge */
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45));
+}
+.lanyard-strand polygon {
+  fill: var(--accent, #2563eb);
+}
+.lanyard-fold {
+  fill: color-mix(in srgb, var(--accent, #2563eb) 60%, #000);
+}
+
+
+.badge-card {
+  width: 100%;
+  margin-top: 0;
+  border-radius: 12px;
+  box-shadow: 0 18px 30px rgba(0, 0, 0, 0.5);
+  transition: box-shadow 0.3s ease;
+}
+.badge-hanger:hover .badge-card {
+  box-shadow: 0 22px 38px rgba(0, 0, 0, 0.55), 0 0 28px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* ---------- Kart yüzü (çizilmiş) ---------- */
+
+.badge-face {
+  container-type: inline-size;
+  position: relative;
+  aspect-ratio: 5 / 7.2;
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fafafa;
+  color: #18181b;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+}
+
+.badge-face--photo {
+  aspect-ratio: auto;
+  background: transparent;
+  border-radius: 10px;
+}
+
+/* Photo cards keep their own rounded corners (transparent in the image), so
+   the shadow follows the picture's outline instead of a CSS box. */
+.badge-card:has(.badge-face--photo) {
+  box-shadow: none;
+  filter: drop-shadow(0 16px 18px rgba(0, 0, 0, 0.5));
+}
+.badge-hanger:hover .badge-card:has(.badge-face--photo) {
+  box-shadow: none;
+  filter: drop-shadow(0 20px 24px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 30%, transparent));
+}
+.badge-flip-side:has(.badge-face--photo) {
+  box-shadow: none;
+  filter: drop-shadow(0 26px 36px rgba(0, 0, 0, 0.6));
+}
+
+.badge-face-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+
+/* Soft sheen so the photo reads as a glossy card under light */
+.badge-face--photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.14) 0%, transparent 38%, transparent 70%, rgba(255, 255, 255, 0.05) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.badge-slot {
+  position: absolute;
+  top: 4.5cqw;
+  left: 50%;
+  width: 26cqw;
+  height: 5cqw;
+  transform: translateX(-50%);
+  border-radius: 9999px;
+  background: #09090b;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+  z-index: 1;
+}
+
+.badge-head {
+  background: var(--accent, #2563eb);
+  color: #fff;
+  padding: 14cqw 8cqw 7cqw;
+  clip-path: polygon(0 0, 100% 0, 100% 86%, 0 100%);
+}
+.badge-organizer {
+  font-size: 5.4cqw;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+  line-height: 1.2;
+}
+.badge-event {
+  margin-top: 1.5cqw;
+  font-family: 'Archivo', sans-serif;
+  font-weight: 800;
+  font-size: 9.5cqw;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.badge-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4cqw;
+  padding: 2cqw 8cqw;
+}
+.badge-avatar {
+  width: 30cqw;
+  height: 30cqw;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  background: #18181b;
+  color: #fafafa;
+  font-weight: 800;
+  font-size: 11cqw;
+  border: 1.4cqw solid color-mix(in srgb, var(--accent) 70%, #fff);
+}
+.badge-name {
+  font-weight: 700;
+  font-size: 7cqw;
+  line-height: 1.1;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.badge-role {
+  background: #18181b;
+  color: #fafafa;
+  font-weight: 800;
+  font-size: 7.5cqw;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 4cqw 4cqw;
+  border-top: 1.6cqw solid var(--accent, #2563eb);
+}
+
+.badge-year {
+  position: absolute;
+  bottom: 18cqw;
+  right: 6cqw;
+  font-family: ui-monospace, monospace;
+  font-size: 5cqw;
+  color: #71717a;
+}
+
+.badge-award {
+  position: absolute;
+  top: 12cqw;
+  right: -1cqw;
+  width: 17cqw;
+  height: 17cqw;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 35% 30%, #fde68a, #f59e0b 60%, #b45309);
+  color: #451a03;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transform: rotate(12deg);
+  z-index: 2;
+}
+
+/* ---------- Detay penceresi ---------- */
+
+.badge-flip {
+  perspective: 1400px;
+  width: min(78vw, 300px);
+}
+.badge-flip-inner {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.7s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+.badge-flip-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+.badge-flip-side {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 14px;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6);
+}
+.badge-flip-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 6px solid var(--accent, #2563eb);
+  overflow-y: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-flip-inner {
+    transition: none;
+  }
+}

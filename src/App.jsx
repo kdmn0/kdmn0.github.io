@@ -13,6 +13,7 @@ const LazyAbout = lazy(() => import('./pages/About'));
 const LazyProjects = lazy(() => import('./pages/Projects'));
 const LazyProjectDetail = lazy(() => import('./pages/ProjectDetail'));
 const LazyGallery = lazy(() => import('./pages/Gallery'));
+const LazyBadges = lazy(() => import('./pages/Badges'));
 const LazyContact = lazy(() => import('./pages/Contact'));
 const LazyBlog = lazy(() => import('./pages/Blog'));
 const LazyLinks = lazy(() => import('./pages/Links'));
@@ -118,6 +119,7 @@ function App({ ssrPages = null }) {
   const Projects = ssrPages?.Projects || LazyProjects;
   const ProjectDetail = ssrPages?.ProjectDetail || LazyProjectDetail;
   const Gallery = ssrPages?.Gallery || LazyGallery;
+  const Badges = ssrPages?.Badges || LazyBadges;
   const Contact = ssrPages?.Contact || LazyContact;
   const Blog = ssrPages?.Blog || LazyBlog;
   const Links = ssrPages?.Links || LazyLinks;
@@ -144,6 +146,7 @@ function App({ ssrPages = null }) {
           <Route path="/blog" element={<LegacyRedirect to="blog" />} />
           <Route path="/notes" element={<LegacyRedirect to="blog" />} />
           <Route path="/gallery" element={<LegacyRedirect to="gallery" />} />
+          <Route path="/badges" element={<LegacyRedirect to="badges" />} />
           <Route path="/contact" element={<LegacyRedirect to="contact" />} />
 
           {/* Language-prefixed routes */}
@@ -183,6 +186,7 @@ function App({ ssrPages = null }) {
             />
             <Route path="notes" element={<Navigate to="../blog" replace relative="path" />} />
             <Route path="gallery" element={<Gallery />} />
+            <Route path="badges" element={<Badges />} />
             <Route
               path="contact"
               element={

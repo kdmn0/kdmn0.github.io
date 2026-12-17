@@ -11,6 +11,7 @@ import About from './pages/About';
 import Projects from './pages/Projects';
 import ProjectDetail from './pages/ProjectDetail';
 import Gallery from './pages/Gallery';
+import Badges from './pages/Badges';
 import Contact from './pages/Contact';
 import Blog from './pages/Blog';
 import Links from './pages/Links';
@@ -21,6 +22,7 @@ const ssrPages = {
   Projects,
   ProjectDetail,
   Gallery,
+  Badges,
   Contact,
   Blog,
   Links,

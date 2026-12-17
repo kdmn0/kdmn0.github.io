@@ -38,6 +38,7 @@ const resources = {
         "projects": "Projects",
         "blog": "Blog",
         "gallery": "Gallery",
+        "badges": "Badges",
         "contact": "Contact"
       },
       "blog": {
@@ -67,11 +68,25 @@ const resources = {
           "web": "Web & 3D"
         }
       },
+      "badges": {
+        "heading": "Badge Collection",
+        "subtitle": "Lanyards and name badges from the hackathons, conferences and events I've been to. Tap one to flip it.",
+        "cardAlt": "{{event}} name badge",
+        "eventPhoto": "Photo from {{event}}",
+        "role": "Role",
+        "year": "Year",
+        "city": "City",
+        "award": "Award",
+        "flipBack": "Flip the badge",
+        "flipFront": "Show the front",
+        "close": "Close"
+      },
       "gallery": {
         "heading": "Gallery",
         "subtitle": "Moments, events, and memories.",
         "photoAlt": "Yiğit Arda Kıdıman — Gallery Moment {{index}}",
-        "swipeHint": "Swipe or use arrow keys to navigate"
+        "swipeHint": "Swipe or use arrow keys to navigate",
+        "tabs": { "label": "Gallery sections", "photos": "Photos", "badges": "Badges" }
       },
       "about": {
         "heading": "About Me",
@@ -299,6 +314,11 @@ const resources = {
           "description": "Photography, events, hackathons, and moments captured throughout Yiğit Arda Kıdıman's journey in software and technology.",
           "keywords": "Yiğit Arda Kıdıman Gallery, Tech Events, Photography, Memories, Hackathons"
         },
+        "badges": {
+          "title": "Badge Collection | Yiğit Arda Kıdıman",
+          "description": "A wall of lanyards and name badges from the hackathons, conferences and tech events Yiğit Arda Kıdıman has taken part in.",
+          "keywords": "Yiğit Arda Kıdıman Badges, Hackathon Badges, Lanyards, Tech Events, Conferences"
+        },
         "contact": {
           "title": "Contact & Connect | Yiğit Arda Kıdıman",
           "description": "Get in touch with Yiğit Arda Kıdıman for freelance work, software engineering collaborations, inquiries, or social networking via LinkedIn, GitHub, or Email.",
@@ -348,6 +368,7 @@ const resources = {
         "projects": "Projeler",
         "blog": "Blog",
         "gallery": "Galeri",
+        "badges": "Kartlar",
         "contact": "İletişim"
       },
       "blog": {
@@ -377,11 +398,25 @@ const resources = {
           "web": "Web & 3D"
         }
       },
+      "badges": {
+        "heading": "Yaka Kartı Koleksiyonu",
+        "subtitle": "Katıldığım hackathon, konferans ve etkinliklerden biriktirdiğim yaka kartları. Çevirmek için birine dokun.",
+        "cardAlt": "{{event}} yaka kartı",
+        "eventPhoto": "{{event}} etkinliğinden bir fotoğraf",
+        "role": "Rol",
+        "year": "Yıl",
+        "city": "Şehir",
+        "award": "Ödül",
+        "flipBack": "Kartı çevir",
+        "flipFront": "Ön yüzü göster",
+        "close": "Kapat"
+      },
       "gallery": {
         "heading": "Galeri",
         "subtitle": "Anlar, etkinlikler ve anılar.",
         "photoAlt": "Yiğit Arda Kıdıman — Galeri Anısı {{index}}",
-        "swipeHint": "Gezinmek için kaydırın veya yön tuşlarını kullanın"
+        "swipeHint": "Gezinmek için kaydırın veya yön tuşlarını kullanın",
+        "tabs": { "label": "Galeri bölümleri", "photos": "Fotoğraflar", "badges": "Yaka Kartları" }
       },
       "about": {
         "heading": "Hakkımda",
@@ -608,6 +643,11 @@ const resources = {
           "title": "Galeri & Anılar | Yiğit Arda Kıdıman",
           "description": "Yiğit Arda Kıdıman'ın teknoloji yolculuğundan, etkinliklerden ve özel anlardan oluşan fotoğraf galerisi.",
           "keywords": "Yiğit Arda Kıdıman Galeri, Etkinlikler, Fotoğraflar, Anılar, Yazılım"
+        },
+        "badges": {
+          "title": "Yaka Kartı Koleksiyonu | Yiğit Arda Kıdıman",
+          "description": "Yiğit Arda Kıdıman'ın katıldığı hackathon, konferans ve teknoloji etkinliklerinden biriktirdiği yaka kartlarının duvarı.",
+          "keywords": "Yiğit Arda Kıdıman Yaka Kartları, Hackathon, Etkinlik Kartları, Konferans, Teknoloji Etkinlikleri"
         },
         "contact": {
           "title": "İletişim & Bağlantılar | Yiğit Arda Kıdıman",

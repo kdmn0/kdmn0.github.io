@@ -31,6 +31,8 @@ export default function Navbar() {
     if (linkPath === `/${lang}`) {
       return location.pathname === `/${lang}` || location.pathname === `/${lang}/`;
     }
+    // The badge wall is a tab of the gallery.
+    if (linkPath === `/${lang}/gallery` && location.pathname.startsWith(`/${lang}/badges`)) return true;
     return location.pathname === linkPath || location.pathname.startsWith(`${linkPath}/`);
   };
 

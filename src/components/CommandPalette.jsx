@@ -17,6 +17,7 @@ import {
   Globe,
   ArrowUpRight,
   CornerDownLeft,
+  IdCard,
 } from 'lucide-react';
 import { FaGithub, FaLinkedin, FaInstagram } from 'react-icons/fa';
 import { blogPosts } from '../data/blogData';
@@ -95,6 +96,10 @@ export default function CommandPalette({ defaultOpen = false }) {
           break;
         case 'nav-gallery':
           navigate(`/${lang}/gallery`);
+          closePalette();
+          break;
+        case 'nav-badges':
+          navigate(`/${lang}/badges`);
           closePalette();
           break;
         case 'nav-contact':
@@ -180,6 +185,13 @@ export default function CommandPalette({ defaultOpen = false }) {
         label: t('nav.gallery'),
         keywords: 'gallery galeri fotograflar photos',
         icon: ImageIcon,
+      },
+      {
+        id: 'nav-badges',
+        section: t('commandPalette.sections.navigation'),
+        label: t('nav.badges'),
+        keywords: 'badges yaka kartlari kartlar lanyard etkinlikler events koleksiyon collection',
+        icon: IdCard,
       },
       {
         id: 'nav-contact',

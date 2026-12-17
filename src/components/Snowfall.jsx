@@ -107,7 +107,7 @@ function findLedges() {
   const found = [];
   for (const el of document.querySelectorAll(LEDGE_SELECTOR)) {
     if (found.length >= MAX_LEDGES) break;
-    if (el.closest('canvas, [aria-hidden="true"]')) continue;
+    if (el.closest('canvas, [aria-hidden="true"], [data-no-snow]')) continue;
     if (found.some((other) => other.contains(el))) continue;
     const { width, height } = el.getBoundingClientRect();
     if (width < 60 || height < 28) continue;
