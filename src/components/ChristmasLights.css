@@ -1,0 +1,94 @@
+.xmas-lights {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: -2px; /* hang right from the navbar's bottom border */
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.xmas-lights__svg {
+  display: block;
+  overflow: visible;
+}
+
+.xmas-lights__wire {
+  fill: none;
+  stroke: #14532d;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.xmas-lights__bulb {
+  pointer-events: auto;
+  cursor: pointer;
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transition: transform 0.25s ease;
+  animation: xmas-swing 3.2s ease-in-out infinite;
+  animation-delay: var(--d);
+}
+
+.xmas-lights__cap {
+  fill: #57534e;
+}
+
+.xmas-lights__glass {
+  fill: var(--c);
+  filter: drop-shadow(0 0 4px var(--c));
+  animation: xmas-twinkle 2.7s ease-in-out infinite;
+  animation-delay: var(--d);
+  transition: fill 0.2s, filter 0.2s;
+}
+
+.xmas-lights__shine {
+  fill: #fff;
+  opacity: 0.55;
+}
+
+.xmas-lights__bulb:hover .xmas-lights__glass {
+  animation-play-state: paused;
+  opacity: 1;
+  filter: drop-shadow(0 0 9px var(--c)) brightness(1.25);
+}
+
+/* Popped: dark glass, no glow, until it comes back. */
+.xmas-lights__bulb.is-popped {
+  animation: xmas-pop 0.35s ease-out;
+}
+.xmas-lights__bulb.is-popped .xmas-lights__glass {
+  animation: none;
+  fill: #44403c;
+  opacity: 0.8;
+  filter: none;
+}
+.xmas-lights__bulb.is-popped .xmas-lights__shine {
+  opacity: 0.15;
+}
+
+@keyframes xmas-twinkle {
+  0%, 100% { opacity: 1; }
+  45% { opacity: 1; }
+  60% { opacity: 0.35; }
+  75% { opacity: 0.9; }
+}
+
+@keyframes xmas-swing {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+
+@keyframes xmas-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-lights__bulb,
+  .xmas-lights__glass {
+    animation: none;
+  }
+}

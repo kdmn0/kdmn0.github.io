@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLocation, Link } from 'react-router-dom';
 import LanguageToggle from './LanguageToggle';
+import ChristmasLights from './ChristmasLights';
 import { Menu, X, Search } from 'lucide-react';
 import { blogPosts } from '../data/blogData';
 
@@ -157,6 +158,7 @@ export default function Navbar() {
           </motion.nav>
         )}
       </AnimatePresence>
+      <ChristmasLights />
     </header>
   );
 }
