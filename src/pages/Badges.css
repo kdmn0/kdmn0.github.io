@@ -265,22 +265,6 @@
   color: #71717a;
 }
 
-.badge-award {
-  position: absolute;
-  top: 12cqw;
-  right: -1cqw;
-  width: 17cqw;
-  height: 17cqw;
-  border-radius: 9999px;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(circle at 35% 30%, #fde68a, #f59e0b 60%, #b45309);
-  color: #451a03;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-  transform: rotate(12deg);
-  z-index: 2;
-}
-
 /* ---------- Detay penceresi ---------- */
 
 .badge-flip {

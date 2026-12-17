@@ -34,15 +34,6 @@ function chunk(list, size) {
 }
 
 /** Front of a badge: the real photo if there is one, otherwise a drawn card. */
-function AwardSeal({ badge, lang }) {
-  if (!badge.award) return null;
-  return (
-    <span className="badge-award" title={resolveLocalizedField(badge.award, lang)}>
-      <Award size="55%" strokeWidth={2.4} />
-    </span>
-  );
-}
-
 function BadgeFace({ badge, lang, alt, sizes, eager = false }) {
   const image = badge.cardImage;
   if (image) {
@@ -60,7 +51,6 @@ function BadgeFace({ badge, lang, alt, sizes, eager = false }) {
           decoding="async"
           draggable={false}
         />
-        <AwardSeal badge={badge} lang={lang} />
       </div>
     );
   }
@@ -70,7 +60,6 @@ function BadgeFace({ badge, lang, alt, sizes, eager = false }) {
   return (
     <div className="badge-face" role="img" aria-label={alt}>
       <span className="badge-slot" />
-      <AwardSeal badge={badge} lang={lang} />
       <div className="badge-head">
         {organizer && <div className="badge-organizer">{organizer}</div>}
         <div className="badge-event">{resolveLocalizedField(badge.event, lang)}</div>
